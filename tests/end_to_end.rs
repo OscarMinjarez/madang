@@ -64,7 +64,7 @@ fn a_notification_leads_to_its_program() {
     session.touch("Sample");
     session.wait("the program", is_program);
     let wait = if cfg!(windows) { "ping -n 3 127.0.0.1 >nul &" } else { "sleep 2;" };
-    let notify = env!("CARGO_BIN_EXE_touch-shell");
+    let notify = env!("CARGO_BIN_EXE_madang");
     session.write(&format!("{wait} \"{notify}\" notify Build it is ready\r"));
     session.touch("○");
     session.wait_for("Sample · Build: it is ready");

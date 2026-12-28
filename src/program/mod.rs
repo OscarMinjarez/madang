@@ -242,7 +242,7 @@ fn command(app: &App) -> CommandBuilder {
     command.args(&app.args);
     command.env("TERM", "xterm-256color");
     command.env("COLORTERM", "truecolor");
-    command.env("TERM_PROGRAM", "touch-shell");
+    command.env("TERM_PROGRAM", "madang");
     if let Some(home) = std::env::home_dir() {
         command.cwd(home);
     }

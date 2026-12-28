@@ -26,9 +26,9 @@ impl Session {
         let config = write_config(name);
         let size = PtySize { rows: ROWS, cols: COLUMNS, pixel_width: 0, pixel_height: 0 };
         let pair = native_pty_system().openpty(size).unwrap();
-        let mut command = CommandBuilder::new(env!("CARGO_BIN_EXE_touch-shell"));
-        command.env("TOUCH_SHELL_CONFIG", &config);
-        command.env("TOUCH_SHELL_LANG", "en");
+        let mut command = CommandBuilder::new(env!("CARGO_BIN_EXE_madang"));
+        command.env("MADANG_CONFIG", &config);
+        command.env("MADANG_LANG", "en");
         command.env("TERM", "xterm-256color");
         let child = pair.slave.spawn_command(command).unwrap();
         let output = read(pair.master.try_clone_reader().unwrap());
@@ -118,7 +118,7 @@ impl Drop for Session {
 }
 
 fn write_config(name: &str) -> PathBuf {
-    let folder = env::temp_dir().join(format!("touch-shell-test-{name}-{}", process::id()));
+    let folder = env::temp_dir().join(format!("madang-test-{name}-{}", process::id()));
     let shell = if cfg!(windows) { "cmd /q /k prompt READY$G" } else { "sh -c \"PS1='READY>' exec sh -i\"" };
     fs::create_dir_all(&folder).unwrap();
     fs::write(folder.join("apps.conf"), format!("Sample = {shell}\n")).unwrap();

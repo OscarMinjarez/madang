@@ -1,5 +1,5 @@
 # The environment on the screen of a device without a desktop, for the user after the @:
-#   systemctl start touch-shell@USER
+#   systemctl start madang@USER
 [Unit]
 Description=Touch environment on the screen
 After=systemd-user-sessions.service
@@ -15,7 +15,7 @@ TTYReset=yes
 # so that the user can change the light
 ExecStartPre=+-/bin/sh -c 'cd /sys/class/backlight && chgrp video */brightness && chmod g+w */brightness'
 WorkingDirectory=~
-ExecStart=/usr/local/bin/touch-shell screen
+ExecStart=/usr/local/bin/madang screen
 Restart=on-failure
 RestartSec=3
 

@@ -1,10 +1,10 @@
 [package]
-name = "touch-shell"
+name = "madang"
 version = "0.1.0"
 edition = "2021"
 description = "A touch environment for any device that has a terminal"
 license = "MIT"
-repository = "https://github.com/OscarMinjarez/touch-shell"
+repository = "https://github.com/OscarMinjarez/madang"
 publish = false
 
 [dependencies]

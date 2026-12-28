@@ -1,13 +1,13 @@
-# touch-shell
+# Madang
 
 [English](README.md) · [Español](README.es.md) · 한국어
 
 터미널이 있는 기기라면 크기에 상관없이 쓸 수 있는 터치 환경입니다. 터미널 프로그램을 손가락, 마우스 또는 키보드로 열고, 전환하고,
-닫습니다. 이름은 임시입니다.
+닫습니다. 모든 방이 마당으로 이어지는 한옥처럼, 모든 프로그램이 홈으로 이어집니다.
 
 ```
-git clone https://github.com/OscarMinjarez/touch-shell
-cd touch-shell
+git clone https://github.com/OscarMinjarez/madang
+cd madang
 cargo run
 ```
 
@@ -33,7 +33,7 @@ cargo run
 어떤 프로그램이든 벨, `OSC 9`와 `OSC 777` 시퀀스, 또는 다음 명령으로 알림을 보낼 수 있습니다.
 
 ```
-touch-shell notify Build "it is ready"
+madang notify Build "it is ready"
 ```
 
 그 프로그램을 보고 있지 않으면 패널에 남습니다. 누르면 그 프로그램이 열리고, 옆으로 밀면 지워집니다. 시스템이나 다른 앱의 알림은
@@ -56,31 +56,31 @@ Jogakbo처럼 전체 화면용 프로그램은 막대 없이 열립니다. 막�
 
 ## 데스크톱 없는 기기에서
 
-Linux 태블릿, 휴대폰, 보드에서는 `touch-shell screen`이 화면(`/dev/fb0`)에 직접 그리고 터치스크린을 읽습니다. 이때 설정에 글자 크기와
+Linux 태블릿, 휴대폰, 보드에서는 `madang screen`이 화면(`/dev/fb0`)에 직접 그리고 터치스크린을 읽습니다. 이때 설정에 글자 크기와
 화면 끄기 시간도 나옵니다. 꺼진 화면을 처음 누르면 켜지기만 합니다. 화면이 꺼진 동안 전체 화면
 프로그램은 일시 정지되고, 터미널에서 실행 중인 명령은 계속됩니다. `settings.conf`의 `rotation = 1`로 화면을 돌립니다: 0 보통,
 1 오른쪽, 2 거꾸로, 3 왼쪽.
 
-이때 프로그램은 sixel 형식의 이미지도 보여 줄 수 있습니다. 다른 터미널 안의 `touch-shell`에서는 되지 않습니다.
+이때 프로그램은 sixel 형식의 이미지도 보여 줄 수 있습니다. 다른 터미널 안의 `madang`에서는 되지 않습니다.
 
-서비스로 열려면 프로그램을 `/usr/local/bin`에, `scripts/touch-shell@.service`를 `/etc/systemd/system`에 복사한 다음:
+서비스로 열려면 프로그램을 `/usr/local/bin`에, `scripts/madang@.service`를 `/etc/systemd/system`에 복사한 다음:
 
 ```
-systemctl start touch-shell@USER
+systemctl start madang@USER
 ```
 
 프로그램은 그 사용자로 실행됩니다. 화면에서 비밀번호를 묻지 않으므로 기기를 가진 사람은 누구나 쓸 수 있습니다.
 
 ## 내 프로그램
 
-`apps.conf`에 한 줄에 하나씩 적습니다. Windows는 `%APPDATA%\touch-shell`, 그 외에는 `~/.config/touch-shell`에 있습니다.
+`apps.conf`에 한 줄에 하나씩 적습니다. Windows는 `%APPDATA%\madang`, 그 외에는 `~/.config/madang`에 있습니다.
 
 ```
 Server = ssh me@server
 Notes = nano "my notes.txt"
 ```
 
-언어는 시스템 언어(영어, 스페인어, 한국어)를 따릅니다. `TOUCH_SHELL_LANG=en`으로 바꿀 수 있습니다.
+언어는 시스템 언어(영어, 스페인어, 한국어)를 따릅니다. `MADANG_LANG=en`으로 바꿀 수 있습니다.
 
 ## 코드
 

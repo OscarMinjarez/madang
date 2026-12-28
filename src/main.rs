@@ -24,7 +24,7 @@ fn main() -> ExitCode {
         None => finish(shell::run_in_terminal()),
         Some("screen") => finish(shell::run_on_screen()),
         Some("version" | "--version" | "-V") => {
-            println!("touch-shell {}", env!("CARGO_PKG_VERSION"));
+            println!("madang {}", env!("CARGO_PKG_VERSION"));
             ExitCode::SUCCESS
         }
         Some("notify") => notify::send(&std::env::args().skip(2).collect::<Vec<_>>()),
@@ -39,7 +39,7 @@ fn finish(result: std::io::Result<()>) -> ExitCode {
     match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
-            eprintln!("touch-shell: {error}");
+            eprintln!("madang: {error}");
             ExitCode::FAILURE
         }
     }

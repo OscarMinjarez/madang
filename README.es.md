@@ -1,13 +1,14 @@
-# touch-shell
+# Madang
 
 [English](README.md) · Español · [한국어](README.ko.md)
 
 Un entorno táctil para cualquier aparato que tenga una terminal, sea del tamaño que sea. Los programas de terminal se abren, se
-cambian y se cierran con el dedo, el ratón o el teclado. El nombre es provisional.
+cambian y se cierran con el dedo, el ratón o el teclado. Un *madang* (마당) es el patio de la casa coreana, al
+que dan todos los cuartos.
 
 ```
-git clone https://github.com/OscarMinjarez/touch-shell
-cd touch-shell
+git clone https://github.com/OscarMinjarez/madang
+cd madang
 cargo run
 ```
 
@@ -32,7 +33,7 @@ acento a la siguiente vocal. ◁ lo esconde. Los programas que usan el ratón no
 Cualquier programa puede mandarlas: con la campana, con las secuencias `OSC 9` y `OSC 777`, o con
 
 ```
-touch-shell notify Compilación "ya está lista"
+madang notify Compilación "ya está lista"
 ```
 
 Se guardan en el panel si ese programa no es el que se está viendo. Tocar una abre su programa; deslizarla a un lado la quita. No
@@ -55,31 +56,31 @@ Los programas hechos para eso, como Jogakbo, se abren sin barras. Las barras sal
 
 ## En un aparato sin escritorio
 
-En una tablet, un teléfono o una placa con Linux, `touch-shell screen` dibuja directamente en la pantalla (`/dev/fb0`) y lee su
+En una tablet, un teléfono o una placa con Linux, `madang screen` dibuja directamente en la pantalla (`/dev/fb0`) y lee su
 táctil. Los ajustes tienen entonces también el tamaño de la letra y cuándo se apaga la pantalla; el primer toque solo la despierta. Mientras está apagada, los
 programas que ocupan toda la pantalla se pausan; un comando que trabaja en una terminal sigue.
 `rotation = 1` en `settings.conf` la gira: 0 normal, 1 derecha, 2 al revés, 3 izquierda.
 
-Ahí los programas también pueden mostrar imágenes, en el formato sixel. Un `touch-shell` dentro de otra terminal no las tiene.
+Ahí los programas también pueden mostrar imágenes, en el formato sixel. Un `madang` dentro de otra terminal no las tiene.
 
-Para abrirlo como servicio, copia el programa a `/usr/local/bin` y `scripts/touch-shell@.service` a `/etc/systemd/system`, y:
+Para abrirlo como servicio, copia el programa a `/usr/local/bin` y `scripts/madang@.service` a `/etc/systemd/system`, y:
 
 ```
-systemctl start touch-shell@USUARIO
+systemctl start madang@USUARIO
 ```
 
 Sus programas corren como ese usuario. En la pantalla nada pide contraseña: quien tenga el aparato en la mano puede usarlo.
 
 ## Tus propios programas
 
-Uno por línea en `apps.conf`, en `%APPDATA%\touch-shell` en Windows o `~/.config/touch-shell` en los demás:
+Uno por línea en `apps.conf`, en `%APPDATA%\madang` en Windows o `~/.config/madang` en los demás:
 
 ```
 Servidor = ssh yo@servidor
 Notas = nano "mis notas.txt"
 ```
 
-El idioma es el del sistema: inglés, español o coreano. `TOUCH_SHELL_LANG=en` elige otro.
+El idioma es el del sistema: inglés, español o coreano. `MADANG_LANG=en` elige otro.
 
 ## El código
 

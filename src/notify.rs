@@ -1,4 +1,4 @@
-//! touch-shell notify: a notification from any program or script. It goes through the terminal, so
+//! madang notify: a notification from any program or script. It goes through the terminal, so
 //! that it also arrives from another computer, by ssh.
 use crate::lang::tr;
 use std::io::{stdout, Write};

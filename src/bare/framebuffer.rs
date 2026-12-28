@@ -192,8 +192,7 @@ mod tests {
     /// What is touched must be what is seen there, whatever the turn and the colors.
     fn check(bits: u32, channels: [(u32, u32); 3], rotation: usize) {
         let (width, height) = (24, 17);
-        let path =
-            std::env::temp_dir().join(format!("touch-shell-fb-{}-{bits}-{rotation}", std::process::id()));
+        let path = std::env::temp_dir().join(format!("madang-fb-{}-{bits}-{rotation}", std::process::id()));
         let file = OpenOptions::new().read(true).write(true).create(true).truncate(true).open(&path).unwrap();
         fs::remove_file(&path).unwrap();
         let pixel_bytes = bits as usize / 8;

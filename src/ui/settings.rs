@@ -87,6 +87,6 @@ fn about(shell: &Shell) -> Vec<Line<'static>> {
     vec![
         Line::default(),
         Line::from(format!("{}: {battery}", tr("battery"))),
-        Line::from(format!("{}: touch-shell {}", tr("version"), env!("CARGO_PKG_VERSION"))),
+        Line::from(format!("{}: Madang {}", tr("version"), env!("CARGO_PKG_VERSION"))),
     ]
 }

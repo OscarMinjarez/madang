@@ -5,7 +5,7 @@ use std::sync::atomic::{AtomicU8, Ordering};
 use texts::TEXTS;
 
 /// To choose another one, also before anything is opened: en, es or ko.
-const VARIABLE: &str = "TOUCH_SHELL_LANG";
+const VARIABLE: &str = "MADANG_LANG";
 
 /// Position in ALL.
 static CURRENT: AtomicU8 = AtomicU8::new(0);
