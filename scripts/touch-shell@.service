@@ -1,0 +1,23 @@
+# The environment on the screen of a device without a desktop, for the user after the @:
+#   systemctl start touch-shell@USER
+[Unit]
+Description=Touch environment on the screen
+After=systemd-user-sessions.service
+
+[Service]
+User=%i
+SupplementaryGroups=video input tty
+# its keyboard, if it has one
+TTYPath=/dev/tty8
+StandardInput=tty
+StandardOutput=journal
+TTYReset=yes
+# so that the user can change the light
+ExecStartPre=+-/bin/sh -c 'cd /sys/class/backlight && chgrp video */brightness && chmod g+w */brightness'
+WorkingDirectory=~
+ExecStart=/usr/local/bin/touch-shell screen
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,103 @@
+//! The device itself: the light of its screen and its battery. Apart, because some monitors take
+//! a while to answer.
+mod battery;
+mod brightness;
+
+use crate::event::Event;
+use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender, SyncSender};
+use std::thread;
+use std::time::Duration;
+
+const LOOK_EVERY: Duration = Duration::from_secs(30);
+/// A dark screen could not be touched to turn it on again.
+const DARKEST: u8 = 5;
+
+/// None: this device does not have it, or does not let it be known.
+#[derive(Clone, Copy, PartialEq, Debug, Default)]
+pub struct Status {
+    /// From 1 to 100.
+    pub brightness: Option<u8>,
+    pub battery: Option<Battery>,
+}
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Battery {
+    pub percent: u8,
+    pub is_charging: bool,
+}
+
+/// To ask the device for something.
+pub struct Device {
+    orders: Sender<Order>,
+}
+
+enum Order {
+    Brightness(u8),
+    /// The screen off, and as it was before.
+    Dark,
+    Light,
+}
+
+impl Device {
+    pub fn start(events: SyncSender<Event>) -> Device {
+        let (orders, received) = channel();
+        thread::spawn(move || watch(&received, &events));
+        Device { orders }
+    }
+
+    /// One that does nothing.
+    #[cfg(test)]
+    pub fn absent() -> Device {
+        Device { orders: channel().0 }
+    }
+
+    /// Returns the one that it will have.
+    pub fn set_brightness(&self, percent: u8) -> u8 {
+        let percent = percent.clamp(DARKEST, 100);
+        let _ = self.orders.send(Order::Brightness(percent));
+        percent
+    }
+
+    pub fn dark(&self) {
+        let _ = self.orders.send(Order::Dark);
+    }
+
+    pub fn light(&self) {
+        let _ = self.orders.send(Order::Light);
+    }
+}
+
+fn watch(orders: &Receiver<Order>, events: &SyncSender<Event>) {
+    let mut last = None;
+    // the one it had before being turned off
+    let mut before_dark = None;
+    loop {
+        let status = Status { brightness: before_dark.or_else(brightness::get), battery: battery::get() };
+        if last != Some(status) {
+            last = Some(status);
+            if events.send(Event::Device(status)).is_err() {
+                return;
+            }
+        }
+        match orders.recv_timeout(LOOK_EVERY) {
+            Ok(order) => {
+                // a finger asks for many levels: only the last one matters
+                let mut wanted = None;
+                for order in std::iter::once(order).chain(orders.try_iter()) {
+                    match order {
+                        Order::Brightness(percent) => wanted = Some(percent),
+                        Order::Dark => {
+                            before_dark = before_dark.or_else(brightness::get);
+                            wanted = Some(0);
+                        }
+                        Order::Light => wanted = before_dark.take(),
+                    }
+                }
+                wanted.into_iter().for_each(brightness::set);
+                last = None;
+            }
+            Err(RecvTimeoutError::Timeout) => {}
+            Err(RecvTimeoutError::Disconnected) => return,
+        }
+    }
+}

@@ -1,0 +1,32 @@
+[package]
+name = "touch-shell"
+version = "0.1.0"
+edition = "2021"
+description = "A touch environment for any device that has a terminal"
+license = "MIT"
+repository = "https://github.com/OscarMinjarez/touch-shell"
+publish = false
+
+[dependencies]
+# draws only what has changed, and reads the keys and the mouse
+ratatui = "0.30"
+# what the programs write, turned into a screen
+vt100 = "0.18"
+# a terminal for each program, on Windows, Linux and macOS
+portable-pty = "0.9"
+sys-locale = "0.3"
+
+# laptops, and the monitors that let it be changed
+[target.'cfg(windows)'.dependencies]
+brightness = { version = "0.8", default-features = false }
+windows-sys = { version = "0.61", features = ["Win32_System_Power"] }
+
+# the screens without a desktop
+[target.'cfg(target_os = "linux")'.dependencies]
+ab_glyph = "0.2"
+libc = "0.2"
+
+[profile.release]
+strip = true
+lto = true
+codegen-units = 1
