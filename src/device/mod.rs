@@ -11,6 +11,8 @@ use std::time::Duration;
 const LOOK_EVERY: Duration = Duration::from_secs(30);
 /// A dark screen could not be touched to turn it on again.
 const DARKEST: u8 = 5;
+/// How much is left of the light when it is dimmed.
+const DIMMED: u8 = 4;
 
 /// None: this device does not have it, or does not let it be known.
 #[derive(Clone, Copy, PartialEq, Debug, Default)]
@@ -33,7 +35,8 @@ pub struct Device {
 
 enum Order {
     Brightness(u8),
-    /// The screen off, and as it was before.
+    /// Less light, the screen off, and as it was before.
+    Dim,
     Dark,
     Light,
 }
@@ -58,6 +61,10 @@ impl Device {
         percent
     }
 
+    pub fn dim(&self) {
+        let _ = self.orders.send(Order::Dim);
+    }
+
     pub fn dark(&self) {
         let _ = self.orders.send(Order::Dark);
     }
@@ -67,12 +74,17 @@ impl Device {
     }
 }
 
+/// It can still be read, and never has more light than before.
+fn dimmed(percent: u8) -> u8 {
+    (percent / DIMMED).max(DARKEST).min(percent)
+}
+
 fn watch(orders: &Receiver<Order>, events: &SyncSender<Event>) {
     let mut last = None;
-    // the one it had before being turned off
-    let mut before_dark = None;
+    // the one it had before being dimmed or turned off
+    let mut before = None;
     loop {
-        let status = Status { brightness: before_dark.or_else(brightness::get), battery: battery::get() };
+        let status = Status { brightness: before.or_else(brightness::get), battery: battery::get() };
         if last != Some(status) {
             last = Some(status);
             if events.send(Event::Device(status)).is_err() {
@@ -86,11 +98,15 @@ fn watch(orders: &Receiver<Order>, events: &SyncSender<Event>) {
                 for order in std::iter::once(order).chain(orders.try_iter()) {
                     match order {
                         Order::Brightness(percent) => wanted = Some(percent),
+                        Order::Dim => {
+                            before = before.or_else(brightness::get);
+                            wanted = before.map(dimmed);
+                        }
                         Order::Dark => {
-                            before_dark = before_dark.or_else(brightness::get);
+                            before = before.or_else(brightness::get);
                             wanted = Some(0);
                         }
-                        Order::Light => wanted = before_dark.take(),
+                        Order::Light => wanted = before.take(),
                     }
                 }
                 wanted.into_iter().for_each(brightness::set);
@@ -100,4 +116,9 @@ fn watch(orders: &Receiver<Order>, events: &SyncSender<Event>) {
             Err(RecvTimeoutError::Disconnected) => return,
         }
     }
+}
+
+#[test]
+fn dimmer() {
+    assert_eq!([100, 45, 12, 3].map(dimmed), [25, 11, 5, 3]);
 }

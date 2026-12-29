@@ -59,7 +59,8 @@ Programs that are made for it, like Jogakbo, open without bars. The bars come wi
 
 On a Linux tablet, phone or board, `madang screen` draws directly on the screen (`/dev/fb0`) and reads its touch screen. The
 settings then also have the size of the letters and when the screen turns off; the first touch only wakes it. While it is off, the programs that fill the screen are
-paused; a command that is working in a terminal goes on. `rotation = 1` in
+paused; a command that is working in a terminal goes on. With Jogakbo open, the screen does
+not go off: it only gets dimmer. `rotation = 1` in
 `settings.conf` turns it: 0 normal, 1 right, 2 upside down, 3 left.
 
 Programs can also show images there, in the sixel format. A `madang` that is inside another terminal does not have them.

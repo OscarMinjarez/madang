@@ -58,8 +58,8 @@ Los programas hechos para eso, como Jogakbo, se abren sin barras. Las barras sal
 
 En una tablet, un teléfono o una placa con Linux, `madang screen` dibuja directamente en la pantalla (`/dev/fb0`) y lee su
 táctil. Los ajustes tienen entonces también el tamaño de la letra y cuándo se apaga la pantalla; el primer toque solo la despierta. Mientras está apagada, los
-programas que ocupan toda la pantalla se pausan; un comando que trabaja en una terminal sigue.
-`rotation = 1` en `settings.conf` la gira: 0 normal, 1 derecha, 2 al revés, 3 izquierda.
+programas que ocupan toda la pantalla se pausan; un comando que trabaja en una terminal sigue. Con Jogakbo abierto la pantalla no se apaga:
+solo baja su brillo. `rotation = 1` en `settings.conf` la gira: 0 normal, 1 derecha, 2 al revés, 3 izquierda.
 
 Ahí los programas también pueden mostrar imágenes, en el formato sixel. Un `madang` dentro de otra terminal no las tiene.
 

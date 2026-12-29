@@ -12,6 +12,7 @@ struct Known {
     /// The first one that there is. With their arguments.
     commands: &'static [&'static [&'static str]],
     is_full_screen: bool,
+    is_always_seen: bool,
 }
 
 const fn known(
@@ -20,11 +21,12 @@ const fn known(
     color: Color,
     commands: &'static [&'static [&'static str]],
 ) -> Known {
-    Known { name, icon, color, commands, is_full_screen: false }
+    Known { name, icon, color, commands, is_full_screen: false, is_always_seen: false }
 }
 
-const fn full_screen(known: Known) -> Known {
-    Known { is_full_screen: true, ..known }
+/// To have it on a desk, and look at it now and then.
+const fn dock(known: Known) -> Known {
+    Known { is_full_screen: true, is_always_seen: true, ..known }
 }
 
 #[cfg(windows)]
@@ -39,7 +41,7 @@ const SHELLS: &[Known] = &[
 const SHELLS: &[Known] = &[];
 
 const PROGRAMS: &[Known] = &[
-    full_screen(known("Jogakbo", "▚▞", Color::Magenta, &[&["jogakbo"]])),
+    dock(known("Jogakbo", "▚▞", Color::Magenta, &[&["jogakbo"]])),
     known("Claude", "✻", Color::LightRed, &[&["claude"]]),
     known("system", "▂▅▇", Color::Green, &[&["btop"], &["htop"], &["btm"], &["top"]]),
     known("files", "▤", Color::Cyan, &[&["yazi"], &["mc"], &["ranger"], &["lf"]]),
@@ -66,6 +68,7 @@ impl Known {
                 program: find(name).filter(|path| !is_store_notice(path))?,
                 args: args.iter().map(ToString::to_string).collect(),
                 is_full_screen: self.is_full_screen,
+                is_always_seen: self.is_always_seen,
             })
         })
     }
@@ -90,6 +93,7 @@ fn login_shell() -> Option<App> {
         program: chosen.or_else(|| find("/bin/sh"))?,
         args: vec![],
         is_full_screen: false,
+        is_always_seen: false,
     })
 }
 

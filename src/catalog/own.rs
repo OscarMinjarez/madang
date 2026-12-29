@@ -19,7 +19,15 @@ fn parse_line(line: &str) -> Option<(String, Vec<String>)> {
 
 fn to_app((name, mut words): (String, Vec<String>)) -> Option<App> {
     let program = find(&words.remove(0))?;
-    Some(App { name, icon: "◆", color: Color::LightCyan, program, args: words, is_full_screen: false })
+    Some(App {
+        name,
+        icon: "◆",
+        color: Color::LightCyan,
+        program,
+        args: words,
+        is_full_screen: false,
+        is_always_seen: false,
+    })
 }
 
 /// By spaces, except inside quotes.

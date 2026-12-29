@@ -15,7 +15,15 @@ struct Screen {
 
 fn app(name: &str) -> App {
     let program = format!("/nonexistent/{name}").into();
-    App { name: name.into(), icon: ">_", color: Color::Blue, program, args: vec![], is_full_screen: false }
+    App {
+        name: name.into(),
+        icon: ">_",
+        color: Color::Blue,
+        program,
+        args: vec![],
+        is_full_screen: false,
+        is_always_seen: false,
+    }
 }
 
 impl Screen {

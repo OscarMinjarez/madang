@@ -15,6 +15,8 @@ pub struct App {
     pub args: Vec<String>,
     /// It is made for having the whole screen.
     pub is_full_screen: bool,
+    /// It is made for being looked at from afar: the screen does not go off, only gets dimmer.
+    pub is_always_seen: bool,
 }
 
 impl App {
