@@ -1,0 +1,27 @@
+// What the environment on the screen may do without a password: only its own service, not everything else
+// that its user runs.
+polkit.addRule(function (action, subject) {
+    var allowed = [
+        "org.freedesktop.login1.power-off",
+        "org.freedesktop.login1.power-off-multiple-sessions",
+        "org.freedesktop.login1.reboot",
+        "org.freedesktop.login1.reboot-multiple-sessions"
+    ];
+    var unit = subject.system_unit || "";
+    if (unit.indexOf("madang@") === 0 && allowed.indexOf(action.id) >= 0) {
+        return polkit.Result.YES;
+    }
+});
+
+// Who is in netdev, the group for that, manages the networks. NetworkManager does not tell the service that asks.
+polkit.addRule(function (action, subject) {
+    var allowed = [
+        "org.freedesktop.NetworkManager.enable-disable-wifi",
+        "org.freedesktop.NetworkManager.network-control",
+        "org.freedesktop.NetworkManager.settings.modify.system",
+        "org.freedesktop.NetworkManager.wifi.scan"
+    ];
+    if (subject.isInGroup("netdev") && allowed.indexOf(action.id) >= 0) {
+        return polkit.Result.YES;
+    }
+});

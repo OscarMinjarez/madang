@@ -14,6 +14,7 @@ mod mirror;
 mod notify;
 mod pictures;
 mod program;
+mod radio;
 mod shell;
 mod ui;
 

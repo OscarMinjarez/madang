@@ -13,6 +13,8 @@ const LOW_APP: Size = Size::new(18, 3);
 const LOW_PROGRAM: Size = Size::new(44, 3);
 /// One below the other.
 const SETTING: Size = Size::new(72, 3);
+/// The battery and the version.
+const SETTINGS_FOOTER: u16 = 4;
 /// With fewer rows than this, the cards are low.
 const ROOMY: u16 = 12;
 
@@ -21,15 +23,19 @@ pub struct Cards {
     area: Rect,
     count: usize,
     pub columns: usize,
-    rows_seen: usize,
     pub size: Size,
+    /// Rows of text below the last one.
+    footer: u16,
+    /// They can go beyond the columns.
+    can_be_thrown: bool,
 }
 
 impl Cards {
     pub fn new(area: Rect, view: View, count: usize) -> Cards {
         let is_roomy = area.height >= ROOMY;
+        let is_list = matches!(view, View::Settings | View::Radio(_));
         let size = match view {
-            View::Settings => SETTING,
+            View::Settings | View::Radio(_) => SETTING,
             View::Recents if is_roomy => PROGRAM,
             View::Recents => LOW_PROGRAM,
             _ if is_roomy => APP,
@@ -39,17 +45,29 @@ impl Cards {
         Cards {
             area,
             count,
-            columns: if view == View::Settings { 1 } else { usize::from(area.width / size.width).max(1) },
-            rows_seen: usize::from(area.height / size.height).max(1),
+            columns: if is_list { 1 } else { usize::from(area.width / size.width).max(1) },
             size,
+            footer: if view == View::Settings { SETTINGS_FOOTER } else { 0 },
+            can_be_thrown: view == View::Recents,
         }
     }
 
-    /// The position of each card that is seen, and its place.
-    pub fn visible(&self, first_row: usize) -> Vec<(usize, Rect)> {
-        let first = first_row.min(self.last_first_row()) * self.columns;
-        let end = (first + self.columns * self.rows_seen).min(self.count);
-        (first..end).map(|i| (i, self.place(i - first))).collect()
+    /// The position of each card, and its place in the sheet.
+    pub fn places(&self) -> impl Iterator<Item = (usize, Rect)> + '_ {
+        (0..self.count).map(|i| (i, self.place(i)))
+    }
+
+    /// All of them, one row below another, although it does not fit. Only as wide as they are: less has to
+    /// be moved.
+    pub fn sheet(&self) -> Rect {
+        let rows = self.count.div_ceil(self.columns) * usize::from(self.size.height);
+        let height = rows + usize::from(self.footer);
+        let height = height.clamp(self.area.height.into(), usize::from(u16::MAX - self.area.y)) as u16;
+        let columns = self.columns.min(self.count) as u16;
+        if self.can_be_thrown || columns == 0 {
+            return Rect { height, ..self.area };
+        }
+        Rect { x: self.place(0).x, width: columns * self.size.width, height, ..self.area }
     }
 
     fn place(&self, position: usize) -> Rect {
@@ -63,17 +81,18 @@ impl Cards {
             width: self.size.width,
             height: self.size.height,
         }
-        .intersection(self.area)
     }
 
-    pub fn last_first_row(&self) -> usize {
-        self.count.div_ceil(self.columns).saturating_sub(self.rows_seen)
+    /// The farthest that they can be moved. 0 if they fit.
+    pub fn last_offset(&self) -> f32 {
+        f32::from(self.sheet().height - self.area.height)
     }
 
-    /// The nearest first row with which this card is seen.
-    pub fn first_row_to_see(&self, i: usize, first_row: usize) -> usize {
-        let row = i / self.columns;
-        first_row.clamp((row + 1).saturating_sub(self.rows_seen), row)
+    /// The nearest offset with which this card is seen whole.
+    pub fn offset_to_see(&self, i: usize, offset: f32) -> f32 {
+        let top = (i / self.columns) as f32 * f32::from(self.size.height);
+        let lowest = top + f32::from(self.size.height) - f32::from(self.area.height);
+        offset.clamp(lowest.min(top), top).max(0.0)
     }
 }
 
@@ -99,16 +118,23 @@ pub fn draw_card(buffer: &mut Buffer, place: Rect, is_selected: bool, is_pressed
 
 #[test]
 fn every_card_can_be_reached() {
+    use crate::radio::Kind;
     for (width, height) in [(120, 40), (40, 20), (20, 4), (5, 1), (300, 90)] {
         let area = Rect::new(0, 1, width, height);
-        for view in [View::Home, View::Recents, View::Settings] {
+        for view in [View::Home, View::Recents, View::Settings, View::Radio(Kind::Wifi)] {
             let cards = Cards::new(area, view, 13);
-            let mut first_row = 0;
+            let mut offset = 0.0;
             for i in 0..13 {
-                first_row = cards.first_row_to_see(i, first_row);
-                let visible = cards.visible(first_row);
-                assert!(visible.iter().any(|(j, _)| *j == i), "{width}x{height} {i}");
-                assert!(visible.iter().all(|(_, place)| area.union(*place) == area && !place.is_empty()));
+                offset = cards.offset_to_see(i, offset);
+                assert!(offset <= cards.last_offset());
+                let place = cards.place(i);
+                assert!(cards.sheet().union(place) == cards.sheet() && !place.is_empty());
+                let top = f32::from(place.y) - offset;
+                let bottom = top + f32::from(place.height);
+                assert!(
+                    top >= f32::from(area.top()) && bottom <= f32::from(area.bottom()),
+                    "{width}x{height} {i}"
+                );
             }
         }
     }

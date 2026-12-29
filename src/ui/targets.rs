@@ -1,7 +1,9 @@
 //! What can be touched, and where it is.
+use crate::device::Power;
 use crate::keyboard::Key;
 use crate::program::Id;
-use crate::shell::Setting;
+use crate::radio::Kind;
+use crate::shell::{Level, Setting};
 use ratatui::layout::{Position, Rect};
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -23,8 +25,20 @@ pub enum Target {
     /// What is under the panel.
     Outside,
     /// The bar where it is chosen.
-    Brightness,
+    Slider(Level),
     Change(Setting),
+    Turn(Power),
+    /// Turns a radio on and off.
+    Switch(Kind),
+    /// Something that a radio has near: its key.
+    Entry(Kind, u64),
+    /// Its ✕.
+    Forget(Kind, u64),
+    /// Where a password is written.
+    Field,
+    /// Whether that password can be read.
+    See,
+    Accept,
     Notification(usize),
     /// The ✕ of a notification.
     Dismiss(usize),
@@ -46,6 +60,18 @@ impl Targets {
     /// Those of something that is above.
     pub fn append(&mut self, other: Targets) {
         self.places.extend(other.places);
+    }
+
+    /// Those of something that has been moved these rows, where it can be seen.
+    pub fn moved(self, rows: i32, clip: Rect) -> Targets {
+        let move_one = |(place, target): (Rect, Target)| {
+            let edge =
+                |row: u16| (i32::from(row) + rows).clamp(clip.top().into(), clip.bottom().into()) as u16;
+            let (top, bottom) = (edge(place.top()), edge(place.bottom()));
+            let place = Rect { y: top, height: bottom - top, ..place }.intersection(clip);
+            (!place.is_empty()).then_some((place, target))
+        };
+        Targets { places: self.places.into_iter().filter_map(move_one).collect() }
     }
 
     /// The last one added is above.

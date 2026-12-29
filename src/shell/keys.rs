@@ -1,5 +1,5 @@
 //! What each key does, real or on the screen.
-use super::{Setting, Shell, View};
+use super::{Level, Setting, Shell, View};
 use crate::config::KeyboardMode;
 use crate::keyboard::Key;
 use crate::ui::Target;
@@ -15,6 +15,8 @@ impl Shell {
             self.activate(target);
         } else if self.is_panel_open {
             self.press_in_panel(key.code);
+        } else if self.view() == View::Password {
+            self.press_in_password(key.code);
         } else if let Some(program) = self.current_mut() {
             program.press(key);
         } else {
@@ -24,7 +26,9 @@ impl Shell {
 
     pub(super) fn touch_key(&mut self, key: Key) {
         if let Some(event) = self.keyboard.touch(key) {
-            if let Some(program) = self.current_mut() {
+            if self.view() == View::Password {
+                self.press_in_password(event.code);
+            } else if let Some(program) = self.current_mut() {
                 program.press(&event);
             }
         }
@@ -32,8 +36,8 @@ impl Shell {
 
     fn press_in_panel(&mut self, code: KeyCode) {
         match code {
-            KeyCode::Left => self.step_brightness(-1),
-            KeyCode::Right => self.step_brightness(1),
+            KeyCode::Left => self.step_level(Level::Brightness, -1),
+            KeyCode::Right => self.step_level(Level::Brightness, 1),
             KeyCode::Delete => self.activate(Target::ClearNotifications),
             KeyCode::Esc => self.activate(Target::Outside),
             _ => {}
@@ -41,12 +45,16 @@ impl Shell {
     }
 
     fn press_in_cards(&mut self, code: KeyCode) {
-        let is_brightness = self.view() == View::Settings
-            && self.setting_rows().get(self.selected) == Some(&Setting::Brightness);
         let columns = self.cards().columns as isize;
+        match (code, self.selected_level()) {
+            (KeyCode::Left, Some(level)) => self.step_level(level, -1),
+            (KeyCode::Right, Some(level)) => self.step_level(level, 1),
+            (code, _) => self.press_card_key(code, columns),
+        }
+    }
+
+    fn press_card_key(&mut self, code: KeyCode, columns: isize) {
         match code {
-            KeyCode::Left if is_brightness => self.step_brightness(-1),
-            KeyCode::Right if is_brightness => self.step_brightness(1),
             KeyCode::Left => self.select(-1),
             KeyCode::Right => self.select(1),
             KeyCode::Up => self.select(-columns),
@@ -60,21 +68,32 @@ impl Shell {
         }
     }
 
+    fn selected_level(&self) -> Option<Level> {
+        match self.selected_target()? {
+            Target::Change(Setting::Level(level)) => Some(level),
+            _ => None,
+        }
+    }
+
     /// Moves the choice, and shows it.
     fn select(&mut self, step: isize) {
         let wanted = self.selected.checked_add_signed(step).filter(|&i| i < self.card_count());
         if let Some(i) = wanted {
             self.selected = i;
-            self.first_row = self.cards().first_row_to_see(i, self.first_row);
+            self.scroll.go_to(self.cards().offset_to_see(i, self.scroll.end()));
         }
     }
 
     fn selected_target(&self) -> Option<Target> {
         match self.view() {
-            View::Home => self.home_targets().get(self.selected).copied(),
+            View::Home | View::Power => self.card_targets().get(self.selected).copied(),
             View::Recents => self.recent().nth(self.selected).map(|program| Target::Show(program.id)),
             View::Settings => self.setting_rows().get(self.selected).map(|&setting| Target::Change(setting)),
-            View::Program(_) => None,
+            View::Radio(kind) => match self.selected.checked_sub(1) {
+                None => Some(Target::Switch(kind)),
+                Some(i) => Some(Target::Entry(kind, self.radios.entries(kind).get(i)?.key())),
+            },
+            View::Program(_) | View::Password => None,
         }
     }
 
@@ -85,8 +104,10 @@ impl Shell {
     }
 
     fn close_selected(&mut self) {
-        if let Some(Target::Show(id)) = self.selected_target() {
-            self.activate(Target::Close(id));
+        match self.selected_target() {
+            Some(Target::Show(id)) => self.activate(Target::Close(id)),
+            Some(Target::Entry(kind, key)) => self.activate(Target::Forget(kind, key)),
+            _ => {}
         }
     }
 }

@@ -1,6 +1,5 @@
 //! How it looks, whatever the size.
 mod bars;
-mod brightness;
 mod cards;
 mod colors;
 mod edges;
@@ -8,18 +7,24 @@ mod home;
 mod keyboard;
 mod layers;
 mod layout;
+mod list;
 mod panel;
+mod password;
+mod radio;
 mod recents;
 mod screen;
 mod settings;
+mod slider;
 mod swipe;
 mod targets;
+mod volume;
 
 pub use cards::Cards;
 #[cfg(all(test, target_os = "linux"))]
-pub use home::EXIT_ICON;
+pub use home::ICONS;
 pub use layers::Layer;
 pub use layout::Layout;
+pub use radio::name as radio_name;
 pub use targets::{Target, Targets};
 
 use crate::shell::{Shell, View};
@@ -35,10 +40,14 @@ pub fn draw(frame: &mut Frame, shell: &mut Shell) -> Vec<Layer> {
     let mut targets = Targets::default();
     let buffer = frame.buffer_mut();
     bars::draw_top(buffer, shell, layout.top, &mut targets);
+    let mut layers = vec![];
+    let mut list = |draw_cards| list::draw(buffer, shell, layout.main, &mut targets, draw_cards);
     match shell.view() {
-        View::Home => home::draw(buffer, shell, layout.main, &mut targets),
-        View::Recents => recents::draw(buffer, shell, layout.main, &mut targets),
-        View::Settings => settings::draw(buffer, shell, layout.main, &mut targets),
+        View::Home | View::Power => layers.extend(list(home::draw)),
+        View::Recents => layers.extend(list(recents::draw)),
+        View::Settings => layers.extend(list(settings::draw)),
+        View::Radio(_) => layers.extend(list(radio::draw)),
+        View::Password => password::draw(buffer, shell, layout.main, &mut targets),
         View::Program(_) => {
             if let Some(program) = shell.current() {
                 screen::draw(buffer, layout.main, program.screen(), 0);
@@ -51,11 +60,11 @@ pub fn draw(frame: &mut Frame, shell: &mut Shell) -> Vec<Layer> {
         let cursor = shell.current().and_then(|program| screen::cursor(layout.main, program.screen()));
         cursor.into_iter().for_each(|cursor| frame.set_cursor_position(cursor));
     }
-    let mut layers = vec![];
     layers.extend(panel_layer(shell, layout.whole, &mut targets));
     layers.extend(top_layer(shell, layout.whole, &mut targets));
     layers.extend(buttons_layer(shell, layout.whole, &mut targets));
     layers.extend(edges::layer(shell, layout.whole));
+    layers.extend(volume::layer(shell, layout.whole, &mut targets));
     shell.targets = targets;
     layers
 }

@@ -114,13 +114,13 @@ fn nothing_is_missing() {
     use crate::keyboard::Keyboard;
     let mut letters = Letters::new(24);
     assert_eq!(letters.width, 12);
-    let symbols = "◁▽○□✕●▾⚙☀ñ´░▚✻▤◆±".to_string();
+    let symbols = "◁▽○□✕●▾⚙☀ñ´░▚✻▤◆±♪▏━─".to_string();
     let texts: String = crate::lang::texts().iter().map(|text| format!("{}{}", text.1, text.2)).collect();
     let keyboard = Keyboard::default();
     let keys = keyboard.rows(crate::lang::Language::Spanish).into_iter().flatten();
     let labels: String = keys.map(|(key, _)| keyboard.label(key)).collect();
     let apps: String = crate::catalog::installed().iter().map(|app| app.icon).collect();
-    for letter in (symbols + crate::ui::EXIT_ICON + &texts + &labels + &apps).chars() {
+    for letter in (symbols + &crate::ui::ICONS.concat() + &texts + &labels + &apps).chars() {
         let is_empty = letters.get(letter, false, 1).iter().all(|&coverage| coverage == 0);
         assert!(!is_empty || letter.is_whitespace(), "{letter} {:x}", letter as u32);
     }

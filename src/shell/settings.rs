@@ -1,14 +1,17 @@
 //! What can be chosen, and what happens then.
-use super::Shell;
+use super::{Level, Shell, View};
 use crate::catalog;
 use crate::config::KeyboardMode;
 use crate::lang::{self, fill, Language};
 use crate::pictures::Gallery;
+use crate::radio::Kind;
 
 /// The rows of the settings that can be touched, in order.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Setting {
-    Brightness,
+    Level(Level),
+    /// It has a place of its own.
+    Radio(Kind),
     Keyboard,
     Quiet,
     Language,
@@ -17,29 +20,29 @@ pub enum Setting {
     Sleep,
 }
 
-/// With each press of an arrow.
-const BRIGHTNESS_STEP: i16 = 5;
-
-/// In a terminal, the last ones are of whoever draws it.
-const ROWS: [Setting; 6] = [
-    Setting::Brightness,
-    Setting::Keyboard,
-    Setting::Quiet,
-    Setting::Language,
-    Setting::TextSize,
-    Setting::Sleep,
-];
-const TERMINAL_ROWS: usize = 4;
-
 impl Shell {
-    pub fn setting_rows(&self) -> &'static [Setting] {
-        &ROWS[..if self.has_own_screen { ROWS.len() } else { TERMINAL_ROWS }]
+    /// Only what this device has.
+    pub fn setting_rows(&self) -> Vec<Setting> {
+        let mut rows = vec![Setting::Level(Level::Brightness)];
+        rows.extend(self.status.volume.map(|_| Setting::Level(Level::Volume)));
+        rows.extend(self.radio_rows());
+        rows.extend([Setting::Keyboard, Setting::Quiet, Setting::Language]);
+        // in a terminal, these are of whoever draws it
+        if self.has_own_screen {
+            rows.extend([Setting::TextSize, Setting::Sleep]);
+        }
+        rows
+    }
+
+    pub fn radio_rows(&self) -> impl Iterator<Item = Setting> + '_ {
+        Kind::ALL.into_iter().filter(|&kind| self.radios.state(kind).is_some()).map(Setting::Radio)
     }
 
     /// The next value of those that have a few.
     pub fn change(&mut self, setting: Setting) {
         match setting {
-            Setting::Brightness => return,
+            Setting::Level(_) => return,
+            Setting::Radio(kind) => return self.go(View::Radio(kind)),
             Setting::Keyboard => {
                 self.settings.keyboard = self.settings.keyboard.next();
                 self.has_real_keys = false;
@@ -59,17 +62,9 @@ impl Shell {
         self.save_settings();
     }
 
-    fn save_settings(&mut self) {
+    pub(super) fn save_settings(&mut self) {
         if let Err(error) = self.settings.save() {
             self.say(fill("could not save", &[&error]));
-        }
-    }
-
-    /// A monitor remembers it by itself, but not the screen of a device.
-    pub(super) fn keep_brightness(&mut self) {
-        if self.has_own_screen && self.settings.brightness != self.status.brightness {
-            self.settings.brightness = self.status.brightness;
-            self.save_settings();
         }
     }
 
@@ -80,20 +75,6 @@ impl Shell {
         self.has_own_screen = true;
         if let Some(percent) = self.settings.brightness {
             self.device.set_brightness(percent);
-        }
-    }
-
-    pub fn step_brightness(&mut self, step: i16) {
-        if let Some(percent) = self.status.brightness {
-            let wanted = i16::from(percent) + step * BRIGHTNESS_STEP;
-            self.set_brightness(wanted.clamp(1, 100) as u8);
-            self.keep_brightness();
-        }
-    }
-
-    pub fn set_brightness(&mut self, percent: u8) {
-        if self.status.brightness.is_some() {
-            self.status.brightness = Some(self.device.set_brightness(percent));
         }
     }
 

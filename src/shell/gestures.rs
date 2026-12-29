@@ -1,5 +1,5 @@
 //! What a finger does: touch, drag, slide, or throw a card away.
-use super::Shell;
+use super::{Level, Shell};
 use crate::config::KeyboardMode;
 use crate::ui::Target;
 use ratatui::crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
@@ -10,8 +10,11 @@ use std::time::{Duration, Instant};
 const WHEEL: i32 = 3;
 /// Rows that the panel has to be dragged to open it or close it.
 const PANEL_ROWS: i32 = 2;
-/// Less than this may be a finger that is not still.
+/// Less than this may be a finger that is not still: columns, and rows.
 const SWIPE_START: i32 = 3;
+const SCROLL_START: f32 = 0.6;
+/// If it could also be going to a side, it is better to wait.
+const SCROLL_START_ON_CARD: f32 = 1.2;
 const HOLD_TO_REPEAT: Duration = Duration::from_millis(450);
 const REPEAT_EVERY: Duration = Duration::from_millis(70);
 
@@ -20,6 +23,8 @@ pub struct Gesture {
     /// What it touched first. None if that was a program.
     pub target: Option<Target>,
     start: Position,
+    /// The same row, more exactly.
+    start_row: f32,
     last_row: u16,
     /// It is no longer a touch.
     has_moved: bool,
@@ -86,24 +91,47 @@ impl Shell {
         self.gesture = Some(Gesture {
             target,
             start: place,
+            start_row: self.finger_row(place.y),
             last_row: place.y,
-            has_moved: false,
+            // the touch that stops a list is only for that
+            has_moved: self.scroll.is_going() && self.layout().main.contains(place),
             swipe: None,
             repeats_at: repeats.then(|| Instant::now() + HOLD_TO_REPEAT),
         });
+        self.scroll.stop();
         match target {
             Some(Target::Key(key)) => self.touch_key(key),
-            Some(Target::Brightness) => self.slide_brightness(place),
+            Some(Target::Slider(level)) => self.slide(level, place),
             _ => {}
         }
     }
 
+    pub(super) fn is_touched(&self) -> bool {
+        self.gesture.is_some()
+    }
+
+    /// In the middle of its cell, if nobody knows it better.
+    fn finger_row(&self, row: u16) -> f32 {
+        self.finger.unwrap_or(f32::from(row) + 0.5)
+    }
+
+    /// Between one cell and another, a list also goes with it.
+    pub(super) fn move_finger(&mut self, row: Option<f32>) {
+        self.finger = row;
+        let is_sliding = self.gesture.is_some() && self.scroll.is_held();
+        row.filter(|_| is_sliding).into_iter().for_each(|row| self.scroll.follow(row));
+    }
+
     fn follow(&mut self, place: Position) {
+        if self.scroll.is_held() {
+            return self.scroll.follow(self.finger_row(place.y));
+        }
+        let is_program = self.current().is_some();
         let Some(gesture) = &mut self.gesture else { return };
         let columns = i32::from(place.x) - i32::from(gesture.start.x);
         let rows = i32::from(place.y) - i32::from(gesture.start.y);
         match gesture.target {
-            Some(Target::Brightness) => self.slide_brightness(place),
+            Some(Target::Slider(level)) => self.slide(level, place),
             Some(Target::Key(_)) => {}
             Some(Target::Panel) if !self.is_panel_open => {
                 gesture.has_moved |= rows >= PANEL_ROWS;
@@ -117,27 +145,44 @@ impl Shell {
                 gesture.has_moved |= rows <= -PANEL_ROWS;
                 self.curtains.panel_pull = Some(self.pulled_panel(1.0, rows));
             }
-            _ => self.drag(place.y),
+            _ if is_program => self.drag_program(place.y),
+            _ => self.drag_list(place.y),
         }
     }
 
-    /// What is under the finger follows it.
-    fn drag(&mut self, row: u16) {
-        // cards go one row of them at a time
-        let step = if self.current().is_some() { 1 } else { i32::from(self.cards().size.height) };
+    /// The text under the finger follows it, by whole rows.
+    fn drag_program(&mut self, row: u16) {
         let Some(gesture) = &mut self.gesture else { return };
         let rows = i32::from(row) - i32::from(gesture.last_row);
-        if rows.abs() >= step {
+        if rows != 0 {
             gesture.has_moved = true;
             gesture.last_row = row;
             self.scroll(rows);
         }
     }
 
+    /// From here on it does not go anywhere else until it is lifted.
+    fn drag_list(&mut self, row: u16) {
+        let row = self.finger_row(row);
+        let Some(gesture) = &mut self.gesture else { return };
+        let enough = match gesture.target {
+            Some(target) if can_be_thrown(target) => SCROLL_START_ON_CARD,
+            _ => SCROLL_START,
+        };
+        let rows = row - gesture.start_row;
+        if rows.abs() >= enough {
+            gesture.has_moved = true;
+            // from where it began to count, so that it does not jump
+            self.scroll.hold(gesture.start_row + enough.copysign(rows));
+            self.scroll.follow(row);
+        }
+    }
+
     fn release(&mut self, place: Position) {
+        self.scroll.let_go();
         let Some(gesture) = self.gesture.take() else { return };
-        if gesture.target == Some(Target::Brightness) {
-            return self.keep_brightness();
+        if let Some(Target::Slider(level)) = gesture.target {
+            return self.keep_level(level);
         }
         if self.curtains.panel_pull.take().is_some() && gesture.has_moved {
             return self.leave_panel(i32::from(place.y) - i32::from(gesture.start.y));
@@ -190,10 +235,10 @@ impl Shell {
         }
     }
 
-    fn slide_brightness(&mut self, place: Position) {
-        let Some(slider) = self.targets.place_of(Target::Brightness) else { return };
+    fn slide(&mut self, level: Level, place: Position) {
+        let Some(slider) = self.targets.place_of(Target::Slider(level)) else { return };
         let column = place.x.clamp(slider.x, slider.right().saturating_sub(1)) - slider.x + 1;
-        self.set_brightness((u32::from(column) * 100 / u32::from(slider.width)) as u8);
+        self.set_level(level, (u32::from(column) * 100 / u32::from(slider.width)) as u8);
     }
 
     /// Up is positive.
@@ -208,8 +253,8 @@ impl Shell {
             }
             return;
         }
-        let wanted = self.first_row.saturating_add_signed(-rows.signum() as isize);
-        self.first_row = wanted.min(self.cards().last_first_row());
+        let wanted = self.scroll.end() - rows as f32;
+        self.scroll.go_to(wanted.clamp(0.0, self.cards().last_offset()));
     }
 
     /// A key that is still held writes again. True if it has.
@@ -227,8 +272,11 @@ impl Shell {
     }
 }
 
+fn can_be_thrown(target: Target) -> bool {
+    matches!(target, Target::Show(_) | Target::Notification(_))
+}
+
 /// A cell is twice as high as it is wide.
 fn is_swipe(target: Target, columns: i32, rows: i32) -> bool {
-    let can_be_thrown = matches!(target, Target::Show(_) | Target::Notification(_));
-    can_be_thrown && columns.abs() >= SWIPE_START && columns.abs() > rows.abs() * 2
+    can_be_thrown(target) && columns.abs() >= SWIPE_START && columns.abs() > rows.abs() * 2
 }

@@ -71,6 +71,19 @@ systemctl start madang@USUARIO
 
 Sus programas corren como ese usuario. En la pantalla nada pide contraseña: quien tenga el aparato en la mano puede usarlo.
 
+Los botones de los lados funcionan como en un teléfono: el de encendido apaga y prende la pantalla, y si se deja presionado
+pregunta si apagar el aparato; los otros cambian el volumen. El panel y los ajustes también tienen el volumen, el Wi-Fi y el
+Bluetooth: lo que hay cerca, conectar con contraseña, desconectar y olvidar. Para eso usan lo que tiene el sistema:
+
+| Qué | Necesita |
+|---|---|
+| Wi-Fi | NetworkManager, y el usuario en el grupo `netdev` |
+| Bluetooth | BlueZ (`bluetoothctl`) |
+| Volumen | PipeWire con WirePlumber (`wpctl`), y el usuario en el grupo `audio` |
+| Apagar, y el Wi-Fi sin contraseña del sistema | `scripts/60-madang.rules` en `/etc/polkit-1/rules.d` |
+
+Lo que el aparato no tiene no se muestra.
+
 ## Ver esa pantalla desde otra computadora
 
 ```
@@ -100,7 +113,8 @@ El idioma es el del sistema: inglés, español o coreano. `MADANG_LANG=en` elige
 | `src/catalog` | Lo que se puede abrir |
 | `src/program` | Un programa abierto: su terminal, sus teclas y sus toques |
 | `src/keyboard` | Las teclas de la pantalla |
-| `src/device` | El brillo y la batería |
+| `src/device` | El brillo, el volumen, la batería y el apagado |
+| `src/radio` | El Wi-Fi y el Bluetooth |
 | `src/config` | Lo que se elige en los ajustes |
 | `src/shell` | Qué está abierto, dónde está la persona y qué hace cada tecla y cada toque |
 | `src/pictures` | Las imágenes de los programas |
@@ -113,7 +127,7 @@ El idioma es el del sistema: inglés, español o coreano. `MADANG_LANG=en` elige
 
 ## Todavía no
 
-Volumen y Wi-Fi, las notificaciones del sistema, coreano en el teclado en pantalla y dos programas juntos.
+Las notificaciones del sistema, coreano en el teclado en pantalla y dos programas juntos.
 
 ## Licencia
 

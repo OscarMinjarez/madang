@@ -1,11 +1,18 @@
 //! Where the person is, and where they come from.
 use crate::program::Id;
+use crate::radio::Kind;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum View {
     Home,
     Recents,
     Settings,
+    /// What a radio has near.
+    Radio(Kind),
+    /// Where that of a network is written.
+    Password,
+    /// Whether to turn the device off.
+    Power,
     Program(Id),
 }
 
@@ -33,8 +40,8 @@ impl Navigation {
         if view == self.current {
             return;
         }
-        // the recent ones are only a way to other places
-        if self.current != View::Recents {
+        // these are only a way to other places
+        if !matches!(self.current, View::Recents | View::Password | View::Power) {
             self.before.push(self.current);
         }
         if view == View::Home {

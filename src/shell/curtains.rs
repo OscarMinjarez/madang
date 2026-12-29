@@ -136,6 +136,7 @@ impl Shell {
     /// Without waiting for them.
     #[cfg(test)]
     pub fn settle(&mut self) {
+        self.settle_scroll();
         self.choose_curtains();
         self.curtains.all().into_iter().for_each(|slide| slide.shown = slide.wanted);
     }

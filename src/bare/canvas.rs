@@ -1,6 +1,7 @@
 //! An image where cells of text are drawn.
 use super::font::Letters;
-use super::framebuffer::{Area, Pixel};
+use super::framebuffer::Pixel;
+use super::geometry::Area;
 use super::palette;
 use crate::pictures::{Gallery, Picture, TRANSPARENT};
 use ratatui::buffer::Cell;
@@ -77,14 +78,14 @@ impl Canvas {
     /// area with what has changed there.
     pub fn extend(&mut self, area: Area, (right, bottom): (usize, usize)) -> Area {
         let mut area = area;
-        if area.x + area.width == right {
+        if area.x + area.width >= right {
             for line in self.pixels.chunks_exact_mut(self.width).skip(area.y).take(area.height) {
                 let last = line[right - 1];
                 line[right..].fill(last);
             }
             area.width = self.width - area.x;
         }
-        if area.y + area.height == bottom {
+        if area.y + area.height >= bottom {
             let last = (bottom - 1) * self.width + area.x;
             for y in bottom..self.height {
                 self.pixels.copy_within(last..last + area.width, y * self.width + area.x);

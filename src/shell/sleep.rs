@@ -60,7 +60,7 @@ impl Shell {
         }
     }
 
-    pub(super) fn is_asleep(&self) -> bool {
+    pub fn is_asleep(&self) -> bool {
         self.sleep.light == Light::Off
     }
 
@@ -84,9 +84,17 @@ impl Shell {
     fn rest(&mut self) {
         let is_always_seen = self.current().is_some_and(|program| program.app.is_always_seen);
         let light = if is_always_seen { Light::Dim } else { Light::Off };
-        if self.sleep.light == Light::Off || self.sleep.light == light {
-            return;
+        if self.sleep.light != Light::Off && self.sleep.light != light {
+            self.lower(light);
         }
+    }
+
+    /// Whatever is on it.
+    pub(super) fn turn_screen_off(&mut self) {
+        self.lower(Light::Off);
+    }
+
+    fn lower(&mut self, light: Light) {
         self.sleep.light = light;
         if light == Light::Dim {
             self.device.dim();

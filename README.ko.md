@@ -72,6 +72,19 @@ systemctl start madang@USER
 
 프로그램은 그 사용자로 실행됩니다. 화면에서 비밀번호를 묻지 않으므로 기기를 가진 사람은 누구나 쓸 수 있습니다.
 
+옆면 버튼은 휴대폰처럼 동작합니다. 전원 버튼은 화면을 끄고 켜며, 길게 누르면 기기를 끌지 묻습니다. 다른 버튼은 음량을
+바꿉니다. 패널과 설정에는 음량, Wi-Fi, Bluetooth도 있습니다. 주변 목록, 비밀번호로 연결, 연결 끊기, 지우기가 됩니다.
+시스템에 있는 것을 사용합니다:
+
+| 기능 | 필요한 것 |
+|---|---|
+| Wi-Fi | NetworkManager, `netdev` 그룹에 속한 사용자 |
+| Bluetooth | BlueZ (`bluetoothctl`) |
+| 음량 | PipeWire와 WirePlumber (`wpctl`), `audio` 그룹에 속한 사용자 |
+| 전원 끄기, 시스템 비밀번호 없는 Wi-Fi | `/etc/polkit-1/rules.d`에 `scripts/60-madang.rules` |
+
+기기에 없는 기능은 보이지 않습니다.
+
 ## 다른 컴퓨터에서 그 화면 보기
 
 ```
@@ -101,7 +114,8 @@ Notes = nano "my notes.txt"
 | `src/catalog` | 열 수 있는 앱 |
 | `src/program` | 열린 프로그램: 터미널, 키, 터치 |
 | `src/keyboard` | 화면의 키 |
-| `src/device` | 밝기와 배터리 |
+| `src/device` | 밝기, 음량, 배터리, 전원 |
+| `src/radio` | Wi-Fi와 Bluetooth |
 | `src/config` | 설정에서 고른 값 |
 | `src/shell` | 무엇이 열려 있는지, 어디에 있는지, 키와 터치의 동작 |
 | `src/pictures` | 프로그램의 이미지 |
@@ -114,7 +128,7 @@ Notes = nano "my notes.txt"
 
 ## 아직 없는 것
 
-음량과 Wi-Fi, 시스템 알림, 화면 키보드의 한글 입력, 프로그램 두 개 나란히 보기.
+시스템 알림, 화면 키보드의 한글 입력, 프로그램 두 개 나란히 보기.
 
 ## 라이선스
 

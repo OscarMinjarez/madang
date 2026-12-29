@@ -1,12 +1,12 @@
 //! What slides over the screen, already drawn.
 use super::canvas::{placed, Canvas, Pens};
-use super::framebuffer::Area;
+use super::geometry::Area;
 use crate::ui::Layer;
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 
 pub struct Sheet {
-    /// What was drawn, to not do it again if it only moves.
+    /// What was drawn, to draw only what is different.
     buffer: Buffer,
     canvas: Canvas,
     place: (i32, i32),
@@ -21,12 +21,26 @@ impl Sheet {
             |cells: u16, shift: f32, size: usize| ((f32::from(cells) + shift) * size as f32).round() as i32;
         let place = (pixels(area.x, layer.shift.0, width), pixels(area.y, layer.shift.1, height));
         let clip = in_pixels(layer.clip, width, height);
-        let same = old.iter().position(|sheet| sheet.buffer == layer.buffer);
-        let canvas = match same {
-            Some(i) => old.swap_remove(i).canvas,
-            None => draw(&layer.buffer, pens),
+        // the same one a moment ago, that has only moved or almost only that
+        let before = old.iter().position(|sheet| sheet.is_like(area, (width, height)));
+        let (old_buffer, mut canvas) = match before.map(|i| old.swap_remove(i)) {
+            Some(sheet) => (sheet.buffer, sheet.canvas),
+            None => {
+                let size = in_pixels(area, width, height);
+                (Buffer::empty(area), Canvas::new(size.width, size.height))
+            }
         };
+        for (x, y, cell) in old_buffer.diff(&layer.buffer) {
+            canvas.paint(pens, cell, (x - area.x, y - area.y), false);
+        }
         Sheet { buffer: layer.buffer, canvas, place, clip }
+    }
+
+    /// Whether it is in this place, and its letters have this size.
+    fn is_like(&self, area: Rect, (width, height): (usize, usize)) -> bool {
+        self.buffer.area == area
+            && self.canvas.width == usize::from(area.width) * width
+            && self.canvas.height == usize::from(area.height) * height
     }
 
     pub fn visible(&self) -> Option<Area> {
@@ -38,16 +52,6 @@ impl Sheet {
             target.copy(&self.canvas, self.place, area);
         }
     }
-}
-
-fn draw(buffer: &Buffer, pens: &mut Pens) -> Canvas {
-    let area = buffer.area;
-    let size = in_pixels(area, pens.letters.width, pens.letters.height);
-    let mut canvas = Canvas::new(size.width, size.height);
-    for place in area.positions() {
-        canvas.paint(pens, &buffer[place], (place.x - area.x, place.y - area.y), false);
-    }
-    canvas
 }
 
 fn in_pixels(area: Rect, width: usize, height: usize) -> Area {

@@ -1,10 +1,15 @@
 //! The screen of a device without a desktop: it is drawn here, and the touches are read here.
+mod buttons;
 mod canvas;
 mod console;
 mod font;
 mod framebuffer;
+mod geometry;
+mod input;
+mod memory;
 mod painter;
 mod palette;
+mod session;
 mod shapes;
 mod sheets;
 mod stop;
@@ -26,7 +31,7 @@ use std::io;
 use std::sync::mpsc::SyncSender;
 use std::sync::Arc;
 
-pub use framebuffer::Area;
+pub use geometry::{Area, Geometry};
 pub use painter::Glass;
 pub use palette::blend;
 
@@ -46,15 +51,16 @@ pub struct Screen {
 impl Screen {
     pub fn open(settings: &Settings, events: SyncSender<Event>) -> io::Result<Screen> {
         stop::listen();
+        session::find();
         let framebuffer = Framebuffer::open(settings.rotation)?;
         let console = Console::open(CONSOLE)?;
-        let (width, height) = framebuffer.geometry.size();
-        let shared = Arc::new(Shared::new(width, height));
+        let shared = Arc::new(Shared::new(framebuffer.geometry));
         let painter = Painter::new(framebuffer, shared.clone(), settings.text);
         // without it there is still a screen
         if let Err(error) = mirror::open(shared.clone(), painter.glass(), events.clone()) {
             eprintln!("madang mirror: {error}");
         }
+        buttons::listen(events.clone());
         touch::listen(painter.glass(), events);
         // without a terminal behind there are only touches
         let has_keyboard = enable_raw_mode().is_ok();
@@ -81,7 +87,8 @@ impl Host for Screen {
         }
         let mut layers = vec![];
         self.terminal.draw(|frame| layers = ui::draw(frame, shell))?;
-        self.terminal.backend_mut().show_layers(layers)
+        self.terminal.backend_mut().show(layers);
+        Ok(())
     }
 
     fn set_asleep(&mut self, is_asleep: bool) {

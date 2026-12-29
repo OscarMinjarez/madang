@@ -1,7 +1,8 @@
 //! Draws cells of text on the screen, as a terminal does.
 use super::canvas::{Canvas, Pens};
 use super::font::Letters;
-use super::framebuffer::{Area, Framebuffer, Geometry};
+use super::framebuffer::Framebuffer;
+use super::geometry::{Area, Geometry};
 use super::palette;
 use super::sheets::Sheet;
 use crate::config::TextSize;
@@ -12,6 +13,7 @@ use ratatui::backend::{Backend, ClearType, WindowSize};
 use ratatui::buffer::Cell;
 use ratatui::layout::{Position, Size};
 use std::io;
+use std::ops::Range;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Arc;
 
@@ -29,7 +31,7 @@ pub struct Glass {
 
 pub struct Painter {
     screen: Framebuffer,
-    /// The same, for whoever looks at it from a terminal.
+    /// What is on it, also for whoever looks at it from a terminal.
     shared: Arc<Shared>,
     glass: Glass,
     pens: Pens,
@@ -53,6 +55,12 @@ impl Glass {
     pub fn cell(&self, x: i64, y: i64) -> (u16, u16) {
         let (x, y) = self.geometry.point(x, y);
         self.cell_at(x, y)
+    }
+
+    /// The row, and which part of it.
+    pub fn exact_row(&self, x: i64, y: i64) -> f32 {
+        let [_, _, _, height] = self.cell.load(Ordering::Relaxed).to_be_bytes();
+        self.geometry.point(x, y).1 as f32 / f32::from(height.max(1))
     }
 
     /// The one that is seen at this pixel.
@@ -135,37 +143,56 @@ impl Painter {
         self.changed = Some(self.changed.map_or(area, |changed| changed.union(area)));
     }
 
-    /// What slides over the rest, where it is now.
-    pub fn show_layers(&mut self, layers: Vec<Layer>) -> io::Result<()> {
+    /// Everything that has changed, with what slides over the rest where it is now.
+    pub fn show(&mut self, layers: Vec<Layer>) {
+        let mut areas = self.replace_sheets(layers);
+        areas.extend(self.changed.take());
+        // a list is wider and higher than the sheet that was there, or the other way around
+        let whole = areas.iter().copied().reduce(Area::union);
+        if let Some(whole) = whole.filter(|whole| areas.contains(whole)) {
+            areas = vec![whole];
+        }
+        let rows = areas.into_iter().map(|area| self.compose(area));
+        let rows = rows.reduce(|all, rows| all.start.min(rows.start)..all.end.max(rows.end));
+        let Some(rows) = rows else { return };
+        self.screen.wait_for_turn();
+        self.shared.read(|glass| self.screen.show(glass, rows));
+    }
+
+    /// Returns where something may be different.
+    fn replace_sheets(&mut self, layers: Vec<Layer>) -> Vec<Area> {
         let before: Vec<Area> = self.sheets.iter().filter_map(Sheet::visible).collect();
         let mut old = std::mem::take(&mut self.sheets);
         self.sheets = layers.into_iter().map(|layer| Sheet::new(layer, &mut old, &mut self.pens)).collect();
         let now: Vec<Area> = self.sheets.iter().filter_map(Sheet::visible).collect();
         // where one was, and where it is, are almost the same place
-        for i in 0..before.len().max(now.len()) {
-            let area = match (before.get(i), now.get(i)) {
-                (Some(&before), Some(&now)) => before.union(now),
-                (before, now) => *before.or(now).expect("there is one of the two"),
-            };
-            self.send(area)?;
-        }
-        Ok(())
+        let pair = |i: usize| match (before.get(i), now.get(i)) {
+            (Some(&before), Some(&now)) => before.union(now),
+            (before, now) => *before.or(now).expect("there is one of the two"),
+        };
+        (0..before.len().max(now.len())).map(pair).collect()
     }
 
-    fn send(&mut self, area: Area) -> io::Result<()> {
+    /// Puts it together, ready to be sent. Returns its rows on the glass.
+    fn compose(&mut self, area: Area) -> Range<usize> {
         let canvas = if self.sheets.is_empty() {
             &mut self.image
         } else {
-            self.whole.copy(&self.image, (0, 0), area);
-            self.sheets.iter().for_each(|sheet| sheet.copy_to(&mut self.whole, area));
+            let is_covered = |sheet: &Sheet| sheet.visible().is_some_and(|visible| visible.contains(area));
+            let first = self.sheets.iter().rposition(is_covered);
+            if first.is_none() {
+                self.whole.copy(&self.image, (0, 0), area);
+            }
+            // what is behind one that covers everything is not seen
+            let seen = &self.sheets[first.unwrap_or(0)..];
+            seen.iter().for_each(|sheet| sheet.copy_to(&mut self.whole, area));
             &mut self.whole
         };
         let letters = &self.pens.letters;
         let cells =
             (usize::from(self.size.width) * letters.width, usize::from(self.size.height) * letters.height);
         let area = canvas.extend(area, cells);
-        self.shared.show(&canvas.pixels, area);
-        self.screen.show(&canvas.pixels, area)
+        self.shared.show(&canvas.pixels, area)
     }
 }
 
@@ -232,9 +259,7 @@ impl Backend for Painter {
             self.paint(self.cursor, true);
             self.drawn_cursor = Some(self.cursor);
         }
-        match self.changed.take() {
-            Some(area) => self.send(area),
-            None => Ok(()),
-        }
+        // it is sent together with the layers
+        Ok(())
     }
 }

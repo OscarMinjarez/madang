@@ -2,7 +2,9 @@ use super::*;
 use crate::catalog::App;
 use crate::config::Settings;
 use crate::device::{Battery, Device, Status};
-use crate::event::{queue, Event};
+use crate::event::{queue, Button, Event};
+use crate::radio::{Entry, Kind, News, State};
+use crate::shell::{Level, Setting};
 use ratatui::backend::TestBackend;
 use ratatui::crossterm::event::{Event as Input, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 use ratatui::style::Color;
@@ -72,7 +74,7 @@ fn any_size() {
     for (width, height) in [(1, 1), (5, 3), (20, 8), (40, 70), (120, 30), (300, 100)] {
         let mut screen = Screen::new(width, height);
         let battery = Some(Battery { percent: 31, is_charging: true });
-        screen.shell.status = Status { brightness: Some(50), battery };
+        screen.shell.status = Status { brightness: Some(50), volume: Some(40), battery };
         for target in [Target::Home, Target::Recents, Target::Settings, Target::Panel, Target::Exit] {
             screen.paint();
             screen.shell.activate(target);
@@ -114,6 +116,20 @@ fn scrolling_with_a_finger() {
 }
 
 #[test]
+fn a_list_goes_with_the_finger_and_is_touched_where_it_is_seen() {
+    let mut screen = Screen::new(30, 24);
+    screen.paint();
+    let place = screen.shell.targets.place_of(Target::Launch(2)).unwrap();
+    screen.drag((10, 15), (10, 12));
+    screen.paint();
+    let moved = screen.shell.targets.place_of(Target::Launch(2)).unwrap();
+    // it begins to move a little after the finger
+    assert!(moved.y < place.y && moved.y >= place.y - 3);
+    let main = screen.shell.layout().main;
+    assert!(screen.shell.targets.place_of(Target::Launch(0)).is_none_or(|place| main.union(place) == main));
+}
+
+#[test]
 fn the_panel_is_pulled() {
     let mut screen = Screen::new(60, 30);
     screen.drag((20, 0), (20, 6));
@@ -131,10 +147,10 @@ fn sliding_the_brightness() {
     let mut screen = Screen::new(80, 30);
     screen.shell.activate(Target::Settings);
     screen.paint();
-    assert!(screen.shell.targets.place_of(Target::Brightness).is_none()); // it cannot be changed here
-    screen.shell.handle(Event::Device(Status { brightness: Some(50), battery: None }));
+    assert!(screen.shell.targets.place_of(Target::Slider(Level::Brightness)).is_none()); // it cannot be changed here
+    screen.shell.handle(Event::Device(Status { brightness: Some(50), ..Status::default() }));
     screen.paint();
-    let bar = screen.shell.targets.place_of(Target::Brightness).unwrap();
+    let bar = screen.shell.targets.place_of(Target::Slider(Level::Brightness)).unwrap();
     screen.drag((bar.x + bar.width / 2, bar.y), (200, bar.y));
     assert_eq!(screen.shell.status.brightness, Some(100));
     screen.drag((bar.x + 5, bar.y), (0, bar.y));
@@ -154,4 +170,65 @@ fn the_panel_follows_the_finger() {
     screen.mouse(MouseEventKind::Up(MouseButton::Left), 20, 0);
     screen.paint();
     assert!(!screen.shell.is_panel_open && screen.shell.curtains.panel.shown() == 0.0);
+}
+
+fn with_radios(width: u16, height: u16) -> Screen {
+    let mut screen = Screen::new(width, height);
+    screen.shell.status.volume = Some(40);
+    let entry = |i: u8| Entry {
+        id: i.to_string(),
+        name: format!("Network {i}"),
+        signal: Some(90 - i),
+        is_secure: i > 0,
+        is_known: i < 2,
+        is_connected: i == 0,
+    };
+    let state = State { is_on: true, entries: (0..9).map(entry).collect() };
+    for kind in Kind::ALL {
+        screen.shell.handle(Event::Radio(kind, News::State(Some(state.clone()))));
+    }
+    screen
+}
+
+#[test]
+fn radios_in_any_size() {
+    for (width, height) in [(1, 1), (5, 3), (20, 8), (40, 70), (106, 33)] {
+        let mut screen = with_radios(width, height);
+        let key = screen.shell.radios.entries(Kind::Wifi)[5].key();
+        let radio = Target::Change(Setting::Radio(Kind::Wifi));
+        for target in [Target::Panel, radio, Target::Entry(Kind::Wifi, key), Target::See, Target::Home] {
+            screen.shell.activate(target);
+            screen.shell.handle(Event::Button(Button::VolumeUp, true));
+            screen.shell.handle(Event::Button(Button::VolumeUp, false));
+            screen.paint();
+        }
+    }
+}
+
+#[test]
+fn a_network_is_touched() {
+    let mut screen = with_radios(106, 33);
+    screen.touch(Target::Panel);
+    screen.touch(Target::Change(Setting::Radio(Kind::Wifi)));
+    assert!(screen.paint().contains("Network 3"));
+    let key = screen.shell.radios.entries(Kind::Wifi)[3].key();
+    screen.touch(Target::Entry(Kind::Wifi, key));
+    screen.touch(Target::Key(crate::keyboard::Key::Letter('z')));
+    screen.touch(Target::See);
+    let seen = screen.paint();
+    assert!(seen.contains("Network 3") && seen.contains(" z▏"));
+}
+
+#[test]
+fn the_buttons_on_the_side() {
+    let mut screen = with_radios(106, 33);
+    let mut press = |button| {
+        screen.shell.handle(Event::Button(button, true));
+        screen.shell.handle(Event::Button(button, false));
+        (screen.shell.level(Level::Volume), screen.shell.is_volume_seen(), screen.shell.is_asleep())
+    };
+    assert_eq!(press(Button::VolumeUp), (Some(45), true, false));
+    assert_eq!(press(Button::Power), (Some(45), true, true));
+    assert_eq!(press(Button::VolumeDown), (Some(40), true, true));
+    assert_eq!(press(Button::Power), (Some(40), true, false));
 }

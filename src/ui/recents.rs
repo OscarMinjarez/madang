@@ -20,7 +20,7 @@ pub fn draw(buffer: &mut Buffer, shell: &Shell, area: Rect, targets: &mut Target
         draw_empty(buffer, area);
     }
     let mut thrown = None;
-    for (i, place) in shell.cards().visible(shell.first_row) {
+    for (i, place) in shell.cards().places() {
         let Some(&program) = programs.get(i) else { continue };
         targets.add(place, Target::Show(program.id));
         targets.add(close_place(place), Target::Close(program.id));

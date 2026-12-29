@@ -73,6 +73,19 @@ systemctl start madang@USER
 
 Its programs run as that user. Nothing asks for a password on the screen: whoever holds the device can use it.
 
+The buttons on the side work as in a phone: the power button turns the screen off and on, and asks whether to turn the
+device off if it is held; the others change the volume. The panel and the settings also have the volume, Wi-Fi and
+Bluetooth: what is near, connecting with a password, disconnecting and forgetting. For that they use what the system has:
+
+| What | Needs |
+|---|---|
+| Wi-Fi | NetworkManager, and the user in the group `netdev` |
+| Bluetooth | BlueZ (`bluetoothctl`) |
+| Volume | PipeWire with WirePlumber (`wpctl`), and the user in the group `audio` |
+| Turning off, Wi-Fi without a password of the system | `scripts/60-madang.rules` in `/etc/polkit-1/rules.d` |
+
+What the device does not have is not shown.
+
 ## Seeing that screen from another computer
 
 ```
@@ -102,7 +115,8 @@ The language is that of the system: English, Spanish or Korean. `MADANG_LANG=es`
 | `src/catalog` | What can be opened |
 | `src/program` | An open program: its terminal, its keys and its touches |
 | `src/keyboard` | The keys on the screen |
-| `src/device` | Brightness and battery |
+| `src/device` | Brightness, volume, battery and turning off |
+| `src/radio` | Wi-Fi and Bluetooth |
 | `src/config` | What is chosen in the settings |
 | `src/shell` | What is open, where the person is, and what each key and touch does |
 | `src/pictures` | The images of the programs |
@@ -115,7 +129,7 @@ The language is that of the system: English, Spanish or Korean. `MADANG_LANG=es`
 
 ## Not yet
 
-Volume and Wi-Fi, the notifications of the system, Korean on the on-screen keyboard and two programs side by
+The notifications of the system, Korean on the on-screen keyboard and two programs side by
 side.
 
 ## License

@@ -1,30 +1,26 @@
 //! The touch screen, turned into what a mouse would do.
-use super::framebuffer::GLASS_SIZE;
+use super::geometry::GLASS_SIZE;
+use super::input::{self, ask, RawEvent, EV_ABS, EV_KEY, EV_SYN};
 use super::painter::Glass;
 use crate::event::Event;
 use ratatui::crossterm::event::{Event as Input, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
-use std::fs::{self, File};
-use std::io::Read;
-use std::os::fd::AsRawFd;
+use std::fs::File;
 use std::path::Path;
 use std::sync::mpsc::SyncSender;
 use std::thread;
 use std::time::Duration;
 
-const EVIOCGPROP: u32 = 0x8004_4509;
-const EVIOCGABS: u32 = 0x8018_4540;
+const PROPERTIES_REQUEST: u8 = 0x09;
+/// One for each axis, from this one on.
+const AXIS_REQUEST: u8 = 0x40;
 /// The bit of a device that is a screen, and not a pad.
 const PROP_DIRECT: u8 = 1 << 1;
 
-const EV_SYN: u16 = 0;
-const EV_KEY: u16 = 1;
-const EV_ABS: u16 = 3;
 const SYN_REPORT: u16 = 0;
 const BTN_TOUCH: u16 = 0x14a;
 const ABS_X: u16 = 0;
 const ABS_Y: u16 = 1;
 
-const EVENT_SIZE: usize = size_of::<libc::input_event>();
 /// Some disappear for a moment, or are not ready when the device starts.
 const LOOK_AGAIN: Duration = Duration::from_secs(2);
 
@@ -63,16 +59,13 @@ pub fn listen(glass: Glass, events: SyncSender<Event>) {
 impl TouchScreen {
     /// The first one there is.
     fn find() -> Option<TouchScreen> {
-        let entries = fs::read_dir("/dev/input").ok()?.flatten();
-        let mut events = entries.filter(|entry| entry.file_name().as_encoded_bytes().starts_with(b"event"));
-        events.find_map(|entry| TouchScreen::open(&entry.path()))
+        input::paths().iter().find_map(|path| TouchScreen::open(path))
     }
 
     fn open(path: &Path) -> Option<TouchScreen> {
         let file = File::open(path).ok()?;
         let mut properties = [0u8; 4];
-        // SAFETY: the request says that it writes 4 bytes
-        unsafe { libc::ioctl(file.as_raw_fd(), EVIOCGPROP as _, properties.as_mut_ptr()) };
+        ask(&file, PROPERTIES_REQUEST, &mut properties);
         if properties[0] & PROP_DIRECT == 0 {
             return None;
         }
@@ -83,31 +76,23 @@ impl TouchScreen {
     /// Until the device disappears. None if nobody listens any more.
     fn read(&self, glass: &Glass, events: &SyncSender<Event>) -> Option<()> {
         let mut finger = Finger { x: self.last.0, y: self.last.1, ..Finger::default() };
-        let mut buffer = [0u8; EVENT_SIZE * 64];
-        while let Ok(count @ 1..) = (&self.file).read(&mut buffer) {
-            for event in buffer[..count].as_chunks::<EVENT_SIZE>().0 {
-                if self.take(&mut finger, event) {
-                    let place =
-                        glass.cell(fraction(finger.x, self.range_x), fraction(finger.y, self.range_y));
-                    if let Some(mouse) = finger.report(place) {
-                        events.send(Event::Input(Input::Mouse(mouse))).ok()?;
-                    }
-                }
+        input::read(&self.file, |event| {
+            if !self.take(&mut finger, event) {
+                return Some(());
             }
-        }
+            let (x, y) = (fraction(finger.x, self.range_x), fraction(finger.y, self.range_y));
+            if finger.is_down {
+                events.send(Event::Finger(Some(glass.exact_row(x, y)))).ok()?;
+            }
+            send(finger.report(glass.cell(x, y)), events)
+        })?;
         // it is gone: nothing is touched
-        if let Some(mouse) = finger.lift() {
-            events.send(Event::Input(Input::Mouse(mouse))).ok()?;
-        }
-        Some(())
+        send(finger.lift(), events)
     }
 
     /// Each touch comes in pieces. True when it is complete.
-    fn take(&self, finger: &mut Finger, event: &[u8; EVENT_SIZE]) -> bool {
-        // after the time: kind, code and value
-        let [.., a, b, c, d, e, f, g, h] = *event;
-        let (kind, code) = (u16::from_ne_bytes([a, b]), u16::from_ne_bytes([c, d]));
-        let value = i64::from(i32::from_ne_bytes([e, f, g, h]));
+    fn take(&self, finger: &mut Finger, RawEvent { kind, code, value }: RawEvent) -> bool {
+        let value = i64::from(value);
         match (kind, code) {
             (EV_ABS, ABS_X) => finger.x = value,
             (EV_ABS, ABS_Y) => finger.y = value,
@@ -136,18 +121,26 @@ impl Finger {
     }
 }
 
+fn send(mouse: Option<MouseEvent>, events: &SyncSender<Event>) -> Option<()> {
+    let Some(mouse) = mouse else { return Some(()) };
+    events.send(Event::Input(Input::Mouse(mouse))).ok()?;
+    if matches!(mouse.kind, MouseEventKind::Up(_)) {
+        events.send(Event::Finger(None)).ok()?;
+    }
+    Some(())
+}
+
 fn mouse(kind: MouseEventKind, (column, row): (u16, u16)) -> MouseEvent {
     MouseEvent { kind, column, row, modifiers: KeyModifiers::NONE }
 }
 
 /// Where it is now, and its range.
 fn read_axis(file: &File, axis: u16) -> Option<(i64, Range)> {
-    let mut info = [0i32; 6]; // value, minimum, maximum...
-                              // SAFETY: input_absinfo is six numbers of 32 bits
-    let result =
-        unsafe { libc::ioctl(file.as_raw_fd(), (EVIOCGABS + u32::from(axis)) as _, info.as_mut_ptr()) };
-    let [value, min, max, ..] = info.map(i64::from);
-    (result == 0 && max > min).then_some((value, (min, max)))
+    let mut answer = [0u8; 24]; // six numbers: value, minimum, maximum...
+    let has_answered = ask(file, AXIS_REQUEST + axis as u8, &mut answer);
+    let numbers = answer.as_chunks::<4>().0;
+    let [value, min, max] = [0, 1, 2].map(|i| i64::from(i32::from_ne_bytes(numbers[i])));
+    (has_answered && max > min).then_some((value, (min, max)))
 }
 
 /// Position in the glass, whatever its units are.

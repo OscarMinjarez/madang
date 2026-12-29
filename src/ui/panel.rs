@@ -1,9 +1,9 @@
 //! The panel that comes from above: the usual settings and the notifications.
 use super::recents::{close_place, draw_close};
 use super::swipe::draw_displaced;
-use super::{brightness, colors, Target, Targets};
+use super::{colors, radio, slider, Target, Targets};
 use crate::lang::{fill, tr};
-use crate::shell::{Notification, Setting, Shell};
+use crate::shell::{Level, Notification, Setting, Shell};
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Alignment, Constraint, Layout, Rect};
 use ratatui::style::Style;
@@ -23,14 +23,14 @@ pub fn draw(buffer: &mut Buffer, shell: &Shell, area: Rect, targets: &mut Target
 
     let button_height = button_height(area);
     let rows = [
-        Constraint::Length(button_height),
+        Constraint::Length(button_height * levels(shell).len() as u16),
         Constraint::Length(button_height),
         Constraint::Length(1),
         Constraint::Fill(1),
     ];
     let inside = Rect { x: place.x + 1, width: place.width.saturating_sub(2), ..place };
-    let [light, buttons, header, list] = Layout::vertical(rows).areas(inside);
-    draw_light(buffer, shell, light, targets);
+    let [sliders, buttons, header, list] = Layout::vertical(rows).areas(inside);
+    draw_levels(buffer, shell, sliders, targets);
     draw_buttons(buffer, shell, buttons, targets);
     draw_header(buffer, shell, header, targets);
     draw_list(buffer, shell, list, targets);
@@ -39,7 +39,7 @@ pub fn draw(buffer: &mut Buffer, shell: &Shell, area: Rect, targets: &mut Target
 /// As high as what it has inside, in the middle of a wide screen.
 pub fn place(shell: &Shell, area: Rect) -> Rect {
     let count = shell.notifications.list().len().max(1) as u16;
-    let wanted = button_height(area) * 2 + 1 + count * NOTIFICATION_HEIGHT;
+    let wanted = button_height(area) * (levels(shell).len() as u16 + 1) + 1 + count * NOTIFICATION_HEIGHT;
     let width = area.width.min(WIDTH);
     Rect { x: area.x + (area.width - width) / 2, width, height: area.height.min(wanted), ..area }
 }
@@ -52,19 +52,46 @@ fn button_height(area: Rect) -> u16 {
     }
 }
 
-fn draw_light(buffer: &mut Buffer, shell: &Shell, area: Rect, targets: &mut Targets) {
-    let name = format!("☀ {}  ", tr("brightness"));
-    let line = Line::styled(name, colors::strong());
-    let [label, bar] =
-        Layout::horizontal([Constraint::Length(line.width() as u16), Constraint::Fill(1)]).areas(area);
-    line.render(Rect { y: label.y + label.height / 2, height: label.height.min(1), ..label }, buffer);
-    brightness::draw(buffer, shell, bar, targets);
+/// The volume, only where there is one.
+fn levels(shell: &Shell) -> Vec<(Level, String)> {
+    let mut levels = vec![(Level::Brightness, format!("☀ {}  ", tr("brightness")))];
+    if shell.level(Level::Volume).is_some() {
+        levels.push((Level::Volume, format!("♪ {}  ", tr("volume"))));
+    }
+    levels
+}
+
+/// The bars begin at the same place.
+fn draw_levels(buffer: &mut Buffer, shell: &Shell, area: Rect, targets: &mut Targets) {
+    let levels = levels(shell);
+    let width = levels.iter().map(|(_, name)| Line::raw(name.as_str()).width()).max().unwrap_or(0) as u16;
+    let rows = Layout::vertical(levels.iter().map(|_| Constraint::Fill(1))).split(area);
+    for ((level, name), &row) in levels.iter().zip(rows.iter()) {
+        let [label, bar] = Layout::horizontal([Constraint::Length(width), Constraint::Fill(1)]).areas(row);
+        let middle = Rect { y: label.y + label.height / 2, height: label.height.min(1), ..label };
+        Line::styled(name.as_str(), colors::strong()).render(middle, buffer);
+        slider::draw(buffer, shell, *level, bar, targets);
+    }
+}
+
+/// Their name, what they do, and whether they are on.
+fn buttons(shell: &Shell) -> Vec<(&'static str, Target, bool)> {
+    let radio = |setting| match setting {
+        Setting::Radio(kind) => {
+            let is_on = shell.radios.state(kind).is_some_and(|state| state.is_on);
+            Some((radio::name(kind), Target::Change(setting), is_on))
+        }
+        _ => None,
+    };
+    let mut buttons: Vec<_> = shell.radio_rows().filter_map(radio).collect();
+    buttons.push((tr("quiet"), Target::Change(Setting::Quiet), shell.settings.is_quiet));
+    buttons.push((tr("settings"), Target::Settings, false));
+    buttons
 }
 
 fn draw_buttons(buffer: &mut Buffer, shell: &Shell, area: Rect, targets: &mut Targets) {
-    let quiet = Target::Change(Setting::Quiet);
-    let buttons = [(tr("quiet"), quiet, shell.settings.is_quiet), (tr("settings"), Target::Settings, false)];
-    let places = Layout::horizontal([Constraint::Fill(1); 2]).spacing(1).split(area);
+    let buttons = buttons(shell);
+    let places = Layout::horizontal(buttons.iter().map(|_| Constraint::Fill(1))).spacing(1).split(area);
     for ((name, target, is_on), &place) in buttons.into_iter().zip(places.iter()) {
         let background = match (shell.is_pressed(target), is_on) {
             (true, _) => colors::PRESSED,

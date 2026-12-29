@@ -1,19 +1,25 @@
 //! The environment: which programs are open and which one is seen.
+mod buttons;
 mod curtains;
 mod edges;
 mod gestures;
 mod home;
 mod keys;
+mod levels;
 mod main_loop;
 mod navigation;
 mod notifications;
+mod radios;
+mod scroll;
 mod settings;
 mod sleep;
 
 pub use edges::Edge;
+pub use levels::Level;
 pub use main_loop::{run_in_terminal, run_on_screen, Host};
 pub use navigation::View;
 pub use notifications::Notification;
+pub use radios::Password;
 pub use settings::Setting;
 
 use crate::catalog::App;
@@ -24,16 +30,21 @@ use crate::keyboard::Keyboard;
 use crate::lang::{fill, tr};
 use crate::pictures::Gallery;
 use crate::program::{Alert, Id, Program};
-use crate::ui::{Cards, Layout, Target, Targets};
+use crate::radio::Kind;
+use crate::ui::{radio_name, Cards, Layout, Target, Targets};
+use buttons::Buttons;
 use curtains::Curtains;
 use edges::Pull;
 use gestures::Gesture;
 use navigation::Navigation;
 use notifications::{Notifications, Source};
+use radios::Radios;
 use ratatui::crossterm::event::{Event as Input, KeyEventKind};
 use ratatui::layout::{Rect, Size};
+use scroll::Scroll;
 use sleep::Sleep;
 use std::collections::HashSet;
+use std::fmt::Display;
 use std::sync::mpsc::SyncSender;
 use std::time::{Duration, Instant};
 
@@ -47,12 +58,16 @@ pub struct Shell {
     pub status: Status,
     pub keyboard: Keyboard,
     pub notifications: Notifications,
+    pub radios: Radios,
+    buttons: Buttons,
     /// The notifications and the usual settings, over everything else.
     pub is_panel_open: bool,
     /// The card chosen with the keyboard.
     pub selected: usize,
-    /// The first row of cards that is seen.
-    pub first_row: usize,
+    /// Where the cards are, if they do not fit.
+    pub scroll: Scroll,
+    /// The exact row of the finger, where it is known.
+    finger: Option<f32>,
     /// What can be touched, as it was drawn the last time.
     pub targets: Targets,
     /// What the finger is doing.
@@ -71,7 +86,8 @@ pub struct Shell {
     has_real_keys: bool,
     /// A text for a moment, on the upper bar.
     notice: Option<(String, Instant)>,
-    is_exit_asked: bool,
+    /// What does something only if it is touched again, while the notice is there.
+    asked: Option<Target>,
     is_over: bool,
     area: Rect,
     next_id: Id,
@@ -93,9 +109,12 @@ impl Shell {
             status: Status::default(),
             keyboard: Keyboard::default(),
             notifications: Notifications::default(),
+            radios: Radios::start(&events),
+            buttons: Buttons::default(),
             is_panel_open: false,
             selected: 0,
-            first_row: 0,
+            scroll: Scroll::new(),
+            finger: None,
             targets: Targets::default(),
             gesture: None,
             pull: None,
@@ -107,7 +126,7 @@ impl Shell {
             device,
             has_real_keys: false,
             notice: None,
-            is_exit_asked: false,
+            asked: None,
             is_over: false,
             area,
             next_id: 0,
@@ -119,11 +138,16 @@ impl Shell {
         match event {
             Event::Output(id, bytes) => self.read_program(id, &bytes),
             Event::Device(status) => self.update_status(status),
+            Event::Finger(row) => self.move_finger(row),
+            Event::Refused => self.say(tr("not allowed").into()),
+            Event::Radio(kind, news) => self.hear_radio(kind, news),
+            Event::Button(button, is_down) => self.press_button(button, is_down),
             Event::Input(input @ (Input::Key(_) | Input::Mouse(_))) if self.wake_with(&input) => {}
             // Windows also tells when a key is released
             Event::Input(Input::Key(key)) if key.kind != KeyEventKind::Release => self.press_key(&key),
             Event::Input(Input::Mouse(mouse)) => self.touch(mouse),
             Event::Input(Input::Paste(text)) => {
+                self.write_password(&text);
                 if let Some(program) = self.current_mut() {
                     program.paste(&text);
                 }
@@ -147,9 +171,9 @@ impl Shell {
         self.current().is_some_and(|program| program.app.is_full_screen)
     }
 
-    /// Only a program can be written to.
+    /// Only where something can be written.
     pub fn is_keyboard_seen(&self) -> bool {
-        self.keyboard.is_open && self.current().is_some()
+        self.keyboard.is_open && (self.current().is_some() || self.view() == View::Password)
     }
 
     pub fn cards(&self) -> Cards {
@@ -202,11 +226,18 @@ impl Shell {
             Target::Panel => self.toggle_panel(),
             Target::Outside => self.is_panel_open = false,
             Target::Change(setting) => self.change(setting),
+            Target::Turn(power) => self.turn_device(power),
+            Target::Switch(kind) => self.switch_radio(kind),
+            Target::Entry(kind, key) => self.touch_entry(kind, key),
+            Target::Forget(kind, key) => self.forget_entry(kind, key),
+            Target::Field => self.keyboard.is_open = true,
+            Target::See => self.show_password(),
+            Target::Accept => self.accept_password(),
             Target::Notification(id) => self.open_notification(id),
             Target::Dismiss(id) => drop(self.notifications.remove(id)),
             Target::ClearNotifications => self.notifications.clear(),
             // these act as soon as they are touched
-            Target::Key(_) | Target::Brightness | Target::PanelBody => {}
+            Target::Key(_) | Target::Slider(_) | Target::PanelBody => {}
         }
     }
 
@@ -246,12 +277,19 @@ impl Shell {
 
     /// Closing what is open has to be confirmed.
     fn exit(&mut self) {
-        if self.programs.is_empty() || self.is_exit_asked {
-            self.is_over = true;
-        } else {
-            self.say(fill("confirm exit", &[&self.programs.len()]));
-            self.is_exit_asked = true;
+        let count = self.programs.len();
+        self.is_over = count == 0 || self.confirm(Target::Exit, "confirm exit", &count);
+    }
+
+    /// The first time it only asks.
+    fn confirm(&mut self, target: Target, question: &'static str, about: &dyn Display) -> bool {
+        if self.asked.take() == Some(target) {
+            self.notice = None;
+            return true;
         }
+        self.say(fill(question, &[about]));
+        self.asked = Some(target);
+        false
     }
 
     fn go(&mut self, view: View) {
@@ -273,8 +311,12 @@ impl Shell {
 
     fn arrive(&mut self) {
         self.selected = 0;
-        self.first_row = 0;
+        self.scroll = Scroll::new();
         self.is_panel_open = false;
+        // what was being written is not kept
+        if self.view() != View::Password && self.radios.password.take().is_some() {
+            self.keyboard.close();
+        }
         if let View::Program(id) = self.view() {
             self.notifications.remove_from(id);
         }
@@ -282,7 +324,6 @@ impl Shell {
 
     fn toggle_panel(&mut self) {
         self.is_panel_open = !self.is_panel_open;
-        self.first_row = 0;
         self.notifications.see_all();
     }
 
@@ -296,10 +337,11 @@ impl Shell {
     /// Cards of this view, or notifications if the panel is over it.
     pub fn card_count(&self) -> usize {
         match self.view() {
-            View::Home => self.home_targets().len(),
+            View::Home | View::Power => self.card_targets().len(),
             View::Recents => self.programs.len(),
             View::Settings => self.setting_rows().len(),
-            View::Program(_) => 0,
+            View::Radio(kind) => self.radios.entries(kind).len() + 1,
+            View::Program(_) | View::Password => 0,
         }
     }
 
@@ -332,16 +374,21 @@ impl Shell {
     }
 
     fn update_status(&mut self, status: Status) {
-        let is_sliding =
-            self.gesture.as_ref().is_some_and(|gesture| gesture.target == Some(Target::Brightness));
-        // the monitor answers late, and would fight with the finger
-        let brightness = if is_sliding { self.status.brightness } else { status.brightness };
-        self.status = Status { brightness, ..status };
+        let target = self.gesture.as_ref().and_then(|gesture| gesture.target);
+        let is_moving = |level| target == Some(Target::Slider(level));
+        // the device answers late, and would fight with the finger
+        let keeps_volume = is_moving(Level::Volume) || self.is_volume_seen();
+        let keeps_brightness = is_moving(Level::Brightness);
+        self.status = Status {
+            brightness: if keeps_brightness { self.status.brightness } else { status.brightness },
+            volume: if keeps_volume { self.status.volume } else { status.volume },
+            ..status
+        };
     }
 
     fn say(&mut self, text: String) {
         self.notice = Some((text, Instant::now() + NOTICE_TIME));
-        self.is_exit_asked = false;
+        self.asked = None;
     }
 
     pub fn resize(&mut self, area: Rect) {
@@ -364,11 +411,12 @@ impl Shell {
     /// Programs that have ended and old notices. True if something has changed.
     pub fn tidy(&mut self) -> bool {
         self.sleep_if_alone();
+        self.look_at_radio();
         self.forget_old_images();
         let is_old = self.notice.as_ref().is_some_and(|(_, until)| Instant::now() >= *until);
         if is_old {
             self.notice = None;
-            self.is_exit_asked = false;
+            self.asked = None;
         }
         let ended: Vec<_> = self
             .programs
@@ -408,6 +456,9 @@ impl Shell {
         match (self.view(), self.current()) {
             (View::Recents, _) => tr("recents").into(),
             (View::Settings, _) => tr("settings").into(),
+            (View::Radio(kind), _) => radio_name(kind).into(),
+            (View::Password, _) => radio_name(Kind::Wifi).into(),
+            (View::Power, _) => tr("power").into(),
             (_, Some(program)) if !program.title().is_empty() => {
                 format!("{} · {}", program.app.name, program.title())
             }

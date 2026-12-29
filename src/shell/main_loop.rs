@@ -60,42 +60,49 @@ fn open_shell(host: &impl Host, settings: Settings, sender: SyncSender<Event>) -
 
 fn run(host: &mut impl Host, shell: &mut Shell, events: &Receiver<Event>) -> io::Result<()> {
     let mut has_changed = true;
+    let mut drawn_at = Instant::now();
     while !shell.is_over && !host.is_over() {
         host.set_asleep(shell.is_asleep());
         // nobody sees it while it is off
         if has_changed && !shell.is_asleep() {
+            drawn_at = Instant::now();
             host.draw(shell)?;
         }
-        has_changed = match events.recv_timeout(until_next(shell)) {
+        has_changed = match events.recv_timeout(until_next(shell, drawn_at)) {
             Ok(event) => {
                 shell.handle(event);
-                handle_the_rest(shell, events);
+                handle_the_rest(shell, events, drawn_at);
                 true
             }
             Err(RecvTimeoutError::Timeout) => false,
             Err(RecvTimeoutError::Disconnected) => break,
         };
         has_changed |= shell.repeat_key();
+        has_changed |= shell.attend_buttons();
         has_changed |= shell.tidy();
         has_changed |= shell.move_curtains();
+        has_changed |= shell.move_scroll();
     }
     Ok(())
 }
 
-fn handle_the_rest(shell: &mut Shell, events: &Receiver<Event>) {
-    let until = Instant::now() + FRAME;
+fn handle_the_rest(shell: &mut Shell, events: &Receiver<Event>, drawn_at: Instant) {
+    let now = Instant::now();
+    // a finger is not made to wait: the time of a frame is already gone
+    let until = if shell.is_touched() { drawn_at + FRAME } else { now + FRAME };
     // a program that does not stop writing cannot leave the screen as it was
-    while let Some(left) = until.checked_duration_since(Instant::now()) {
+    while now.elapsed() < FRAME {
+        let left = until.saturating_duration_since(Instant::now());
         let Ok(event) = events.recv_timeout(left) else { return };
         shell.handle(event);
     }
 }
 
-/// Sooner if a key is being held.
-fn until_next(shell: &Shell) -> Duration {
-    if shell.curtains.is_moving() {
-        return FRAME;
+/// Sooner if a key or a button is being held.
+fn until_next(shell: &Shell, drawn_at: Instant) -> Duration {
+    if shell.curtains.is_moving() || shell.scroll.is_moving() {
+        return FRAME.saturating_sub(drawn_at.elapsed());
     }
-    let repeat = shell.repeats_at().map(|at| at.saturating_duration_since(Instant::now()));
-    repeat.map_or(TIDY_EVERY, |repeat| repeat.min(TIDY_EVERY))
+    let next = shell.repeats_at().into_iter().chain(shell.button_acts_at()).min();
+    next.map_or(TIDY_EVERY, |at| at.saturating_duration_since(Instant::now()).min(TIDY_EVERY))
 }
