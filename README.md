@@ -72,6 +72,17 @@ systemctl start madang@USER
 
 Its programs run as that user. Nothing asks for a password on the screen: whoever holds the device can use it.
 
+## Seeing that screen from another computer
+
+```
+ssh -t USER@DEVICE madang mirror
+```
+
+It shows what is on the screen of the device, live, and the mouse touches it as a finger would. `q` leaves. USER is the one that
+`madang screen` runs as: nobody else can see it. It has real pixels in terminals with images (sixel), such as Windows
+Terminal 1.22 or later, and colored blocks in the others. It shrinks to fit the window; with 128 columns and 41 rows of usual letters, 1280×800 is
+seen whole. If the screen is off, it is seen dark, and a touch turns it on.
+
 ## Your own programs
 
 One per line in `apps.conf`, in `%APPDATA%\madang` on Windows or `~/.config/madang` elsewhere:
@@ -95,6 +106,7 @@ The language is that of the system: English, Spanish or Korean. `MADANG_LANG=es`
 | `src/shell` | What is open, where the person is, and what each key and touch does |
 | `src/pictures` | The images of the programs |
 | `src/bare` | The screen and the touches of a device without a desktop |
+| `src/mirror` | That screen, seen and touched from a terminal |
 | `src/ui` | How it looks |
 | `src/lang` | The texts |
 

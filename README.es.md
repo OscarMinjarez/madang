@@ -71,6 +71,17 @@ systemctl start madang@USUARIO
 
 Sus programas corren como ese usuario. En la pantalla nada pide contraseña: quien tenga el aparato en la mano puede usarlo.
 
+## Ver esa pantalla desde otra computadora
+
+```
+ssh -t USUARIO@APARATO madang mirror
+```
+
+Muestra en vivo lo que hay en la pantalla del aparato, y el mouse la toca como un dedo. Se sale con `q`. USUARIO es el que usa
+`madang screen`: nadie más puede verla. Tiene pixeles reales en las terminales con imágenes (sixel), como Windows Terminal 1.22 o
+posterior, y bloques de colores en las demás. Se encoge para caber en la ventana; con 128 columnas y 41 filas de letra normal, 1280×800 se
+ve completa. Si la pantalla está apagada se ve oscura, y un toque la enciende.
+
 ## Tus propios programas
 
 Uno por línea en `apps.conf`, en `%APPDATA%\madang` en Windows o `~/.config/madang` en los demás:
@@ -94,6 +105,7 @@ El idioma es el del sistema: inglés, español o coreano. `MADANG_LANG=en` elige
 | `src/shell` | Qué está abierto, dónde está la persona y qué hace cada tecla y cada toque |
 | `src/pictures` | Las imágenes de los programas |
 | `src/bare` | La pantalla y el táctil de un aparato sin escritorio |
+| `src/mirror` | Esa pantalla, vista y tocada desde una terminal |
 | `src/ui` | Cómo se ve |
 | `src/lang` | Los textos |
 

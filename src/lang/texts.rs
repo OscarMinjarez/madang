@@ -35,6 +35,25 @@ pub const TEXTS: &[(&str, &str, &str, &str)] = &[
         "Esto solo funciona en Linux, sin escritorio",
         "데스크톱 없는 Linux에서만 됩니다",
     ),
+    (
+        "mirror",
+        "This is the screen of the device: touch it with the mouse. q: exit",
+        "Es la pantalla del aparato: tócala con el mouse. q: salir",
+        "기기의 화면입니다. 마우스로 누르세요. q: 종료",
+    ),
+    (
+        "mirror dark",
+        "The screen is off: touch it to turn it on. q: exit",
+        "La pantalla está apagada: tócala para encenderla. q: salir",
+        "화면이 꺼져 있습니다. 누르면 켜집니다. q: 종료",
+    ),
+    (
+        "nothing to mirror",
+        "There is no madang screen here, or it is of another user",
+        "Aquí no hay un madang screen, o es de otro usuario",
+        "여기에는 madang screen이 없거나 다른 사용자의 것입니다",
+    ),
+    ("mirror closed", "The screen has been closed", "La pantalla se cerró", "화면이 닫혔습니다"),
     ("version", "Version", "Versión", "버전"),
     (
         "could not save",
@@ -67,18 +86,21 @@ pub const TEXTS: &[(&str, &str, &str, &str)] = &[
         "madang: opens the environment in this terminal.\n\n\
          Alt+Q back   Alt+W home   Alt+E recent   Alt+R notifications\n\n\
          madang screen    on the screen of a device without a desktop\n\
+         madang mirror    sees and touches that screen from a terminal\n\
          madang version   the version\n\
          madang notify TITLE TEXT   a notification, from any program\n\
          madang help      this text",
         "madang: abre el entorno en esta terminal.\n\n\
          Alt+Q atrás   Alt+W inicio   Alt+E recientes   Alt+R notificaciones\n\n\
          madang screen    en la pantalla de un aparato sin escritorio\n\
+         madang mirror    ve y toca esa pantalla desde una terminal\n\
          madang version   la versión\n\
          madang notify TÍTULO TEXTO   un aviso, desde cualquier programa\n\
          madang help      este texto",
         "madang: 이 터미널에서 환경을 엽니다.\n\n\
          Alt+Q 뒤로   Alt+W 홈   Alt+E 최근 앱   Alt+R 알림\n\n\
          madang screen    데스크톱 없는 기기의 화면에서 실행\n\
+         madang mirror    터미널에서 그 화면을 보고 누르기\n\
          madang version   버전\n\
          madang notify 제목 내용   프로그램에서 알림 보내기\n\
          madang help      이 도움말",

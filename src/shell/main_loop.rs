@@ -21,6 +21,9 @@ pub trait Host {
 
     fn draw(&mut self, shell: &mut Shell) -> io::Result<()>;
 
+    /// Whether the screen is off.
+    fn set_asleep(&mut self, _is_asleep: bool) {}
+
     /// Whether the system wants this to end.
     fn is_over(&self) -> bool {
         false
@@ -58,6 +61,7 @@ fn open_shell(host: &impl Host, settings: Settings, sender: SyncSender<Event>) -
 fn run(host: &mut impl Host, shell: &mut Shell, events: &Receiver<Event>) -> io::Result<()> {
     let mut has_changed = true;
     while !shell.is_over && !host.is_over() {
+        host.set_asleep(shell.is_asleep());
         // nobody sees it while it is off
         if has_changed && !shell.is_asleep() {
             host.draw(shell)?;

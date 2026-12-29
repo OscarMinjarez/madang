@@ -9,6 +9,8 @@ mod event;
 mod host;
 mod keyboard;
 mod lang;
+#[cfg(target_os = "linux")]
+mod mirror;
 mod notify;
 mod pictures;
 mod program;
@@ -23,6 +25,7 @@ fn main() -> ExitCode {
     match std::env::args().nth(1).as_deref() {
         None => finish(shell::run_in_terminal()),
         Some("screen") => finish(shell::run_on_screen()),
+        Some("mirror") => finish(watch()),
         Some("version" | "--version" | "-V") => {
             println!("madang {}", env!("CARGO_PKG_VERSION"));
             ExitCode::SUCCESS
@@ -33,6 +36,16 @@ fn main() -> ExitCode {
             ExitCode::SUCCESS
         }
     }
+}
+
+#[cfg(target_os = "linux")]
+fn watch() -> std::io::Result<()> {
+    mirror::watch()
+}
+
+#[cfg(not(target_os = "linux"))]
+fn watch() -> std::io::Result<()> {
+    Err(std::io::Error::new(std::io::ErrorKind::Unsupported, tr("no screen")))
 }
 
 fn finish(result: std::io::Result<()>) -> ExitCode {

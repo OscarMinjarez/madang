@@ -5,6 +5,7 @@ use super::framebuffer::{Area, Framebuffer, Geometry};
 use super::palette;
 use super::sheets::Sheet;
 use crate::config::TextSize;
+use crate::mirror::Shared;
 use crate::pictures::{self, Gallery};
 use crate::ui::Layer;
 use ratatui::backend::{Backend, ClearType, WindowSize};
@@ -28,6 +29,8 @@ pub struct Glass {
 
 pub struct Painter {
     screen: Framebuffer,
+    /// The same, for whoever looks at it from a terminal.
+    shared: Arc<Shared>,
     glass: Glass,
     pens: Pens,
     /// Everything, except what slides over it.
@@ -48,18 +51,24 @@ pub struct Painter {
 impl Glass {
     /// The place comes in fractions of the glass.
     pub fn cell(&self, x: i64, y: i64) -> (u16, u16) {
-        let [_, width, _, height] = self.cell.load(Ordering::Relaxed).to_be_bytes().map(usize::from);
         let (x, y) = self.geometry.point(x, y);
+        self.cell_at(x, y)
+    }
+
+    /// The one that is seen at this pixel.
+    pub fn cell_at(&self, x: usize, y: usize) -> (u16, u16) {
+        let [_, width, _, height] = self.cell.load(Ordering::Relaxed).to_be_bytes().map(usize::from);
         ((x / width.max(1)) as u16, (y / height.max(1)) as u16)
     }
 }
 
 impl Painter {
-    pub fn new(screen: Framebuffer, text: TextSize) -> Painter {
+    pub fn new(screen: Framebuffer, shared: Arc<Shared>, text: TextSize) -> Painter {
         let (width, height) = screen.geometry.size();
         let glass = Glass { geometry: screen.geometry, cell: Arc::default() };
         let mut painter = Painter {
             screen,
+            shared,
             glass,
             pens: Pens {
                 letters: Letters::new(SMALLEST),
@@ -155,6 +164,7 @@ impl Painter {
         let cells =
             (usize::from(self.size.width) * letters.width, usize::from(self.size.height) * letters.height);
         let area = canvas.extend(area, cells);
+        self.shared.show(&canvas.pixels, area);
         self.screen.show(&canvas.pixels, area)
     }
 }

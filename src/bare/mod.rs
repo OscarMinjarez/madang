@@ -12,6 +12,7 @@ mod touch;
 
 use crate::config::{Settings, TextSize};
 use crate::event::Event;
+use crate::mirror::{self, Shared};
 use crate::pictures::Gallery;
 use crate::shell::{Host, Shell};
 use crate::ui;
@@ -23,6 +24,11 @@ use ratatui::layout::{Position, Rect};
 use ratatui::Terminal;
 use std::io;
 use std::sync::mpsc::SyncSender;
+use std::sync::Arc;
+
+pub use framebuffer::Area;
+pub use painter::Glass;
+pub use palette::blend;
 
 /// One that nobody uses.
 const CONSOLE: i32 = 8;
@@ -32,6 +38,8 @@ pub struct Screen {
     text: TextSize,
     /// Whether a real keyboard is read.
     has_keyboard: bool,
+    /// For whoever looks at it from a terminal.
+    shared: Arc<Shared>,
     _console: Console,
 }
 
@@ -40,11 +48,18 @@ impl Screen {
         stop::listen();
         let framebuffer = Framebuffer::open(settings.rotation)?;
         let console = Console::open(CONSOLE)?;
-        let painter = Painter::new(framebuffer, settings.text);
+        let (width, height) = framebuffer.geometry.size();
+        let shared = Arc::new(Shared::new(width, height));
+        let painter = Painter::new(framebuffer, shared.clone(), settings.text);
+        // without it there is still a screen
+        if let Err(error) = mirror::open(shared.clone(), painter.glass(), events.clone()) {
+            eprintln!("madang mirror: {error}");
+        }
         touch::listen(painter.glass(), events);
         // without a terminal behind there are only touches
         let has_keyboard = enable_raw_mode().is_ok();
-        Ok(Screen { terminal: Terminal::new(painter)?, text: settings.text, has_keyboard, _console: console })
+        let terminal = Terminal::new(painter)?;
+        Ok(Screen { terminal, text: settings.text, has_keyboard, shared, _console: console })
     }
 }
 
@@ -67,6 +82,10 @@ impl Host for Screen {
         let mut layers = vec![];
         self.terminal.draw(|frame| layers = ui::draw(frame, shell))?;
         self.terminal.backend_mut().show_layers(layers)
+    }
+
+    fn set_asleep(&mut self, is_asleep: bool) {
+        self.shared.set_dark(is_asleep);
     }
 
     fn is_over(&self) -> bool {
