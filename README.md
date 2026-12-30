@@ -6,6 +6,13 @@ A touch environment for any device that has a terminal, whatever its size. Termi
 with a finger, the mouse or the keyboard. A *madang* (마당) is the yard of a Korean house, where
 all the rooms open.
 
+![The panel, pulled down over a dock that fills the screen](docs/panel.png)
+
+| ![What is open, in small](docs/recent.png) | ![A terminal with the keyboard on the screen](docs/terminal.png) | ![The Wi-Fi networks that are near](docs/wifi.png) |
+|---|---|---|
+
+On a tablet without a desktop, with made-up data. There are [more pictures](docs).
+
 ```
 git clone https://github.com/OscarMinjarez/madang
 cd madang

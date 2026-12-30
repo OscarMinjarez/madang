@@ -6,6 +6,13 @@ Un entorno táctil para cualquier aparato que tenga una terminal, sea del tamañ
 cambian y se cierran con el dedo, el ratón o el teclado. Un *madang* (마당) es el patio de la casa coreana, al
 que dan todos los cuartos.
 
+![El panel, deslizado encima de un dock que llena la pantalla](docs/panel.png)
+
+| ![Lo que está abierto, en pequeño](docs/recent.png) | ![Una terminal con el teclado en pantalla](docs/terminal.png) | ![Las redes Wi-Fi cercanas](docs/wifi.png) |
+|---|---|---|
+
+En una tablet sin escritorio, con datos inventados. Hay [más imágenes](docs).
+
 ```
 git clone https://github.com/OscarMinjarez/madang
 cd madang
